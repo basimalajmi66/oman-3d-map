@@ -22,6 +22,8 @@ class LiveMode {
     DateTime Function()? now,
     this.onSetFrame,
     this.hideDelay = const Duration(milliseconds: 350),
+    this.adjust,
+    this.lite = false,
   }) : _now = now ?? DateTime.now {
     _sub = commands?.listen(handle);
   }
@@ -31,6 +33,13 @@ class LiveMode {
   final Future<CropFrac?> Function() crop;
   final DateTime Function() _now;
   final Duration hideDelay;
+
+  /// UATA Lite: turns one analysis (and its summary for the window) into the window's answer — the signal of the
+  /// user's active strategy instead of the engine's.
+  final Json Function(Json analysis, Json summary)? adjust;
+
+  /// UATA Lite: the window shows no result buttons / account and always shows the chart reading.
+  final bool lite;
 
   /// "Set frame" from the floating window: the screen picture is handed over for the crop screen (main app).
   final Future<void> Function(Uint8List png)? onSetFrame;
@@ -227,8 +236,9 @@ class LiveMode {
       }
       final image = UploadFile(name: 'screen.png', length: png.length, openRead: () => Stream.value(png));
       final r = await state.analyzeChart(image, inputMode: 'screenshot', crop: await crop(), fast: fast);
-      _last = summarise(r);
       final a = (r['analysis'] as Map?)?.cast<String, dynamic>() ?? const {};
+      _last = adjust == null ? summarise(r) : adjust!(a, summarise(r));
+      if (adjust != null) return; // Lite: no trades to follow
       final dur = a['duration_sec'] as int?;
       if (a['signal'] != 'WAIT' && a['signal'] != null && a['signal_id'] != null && a['recorded'] == true && dur != null) {
         pending.add({
@@ -290,6 +300,7 @@ class LiveMode {
       'duration_min_sec': state.settings['trade_duration_min_sec'],
       'fast': fast,
       'account': account,
+      'lite': lite,
       'pending': pending,
       'quick_target': quickTarget,
       'signal': 'WAIT',

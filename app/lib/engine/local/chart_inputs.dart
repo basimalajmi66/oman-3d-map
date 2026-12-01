@@ -215,6 +215,12 @@ Map<String, dynamic> analysisFromReading(Map<String, dynamic> reading, int width
     'reading': reading['summary'],
     'technical': technicalSummary(reading['technical'] as Map?),
     'knowledge': reading['knowledge'] ?? [],
+    // the chart reading (direction + next step) and the pattern-signal flag were computed but never returned, so the
+    // floating window always showed "chart reading: —"
+    if (d['read'] != null) 'read': d['read'],
+    if (d['pattern_signal'] == true) 'pattern_signal': true,
+    // the candles read from the picture (UATA Lite checks the user's own strategy on them)
+    'candles': reading['candles'] ?? const [],
   };
 }
 

@@ -39,6 +39,24 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { result.success(png) }
                 }
                 "running" -> result.success(ScreenCaptureService.running)
+                // open (only open) the trading app: the launcher entry whose package or name contains the hint
+                "openApp" -> {
+                    val hint = (call.argument<String>("hint") ?: "pocket").lowercase()
+                    val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    @Suppress("DEPRECATION")
+                    val match = packageManager.queryIntentActivities(main, 0).firstOrNull {
+                        it.activityInfo.packageName.lowercase().contains(hint) ||
+                            it.loadLabel(packageManager).toString().lowercase().contains(hint)
+                    }
+                    val launch = match?.let { packageManager.getLaunchIntentForPackage(it.activityInfo.packageName) }
+                    if (launch == null) {
+                        result.success(false)
+                    } else {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                        result.success(true)
+                    }
+                }
                 "stop" -> {
                     ScreenCaptureService.stop(this)
                     result.success(true)

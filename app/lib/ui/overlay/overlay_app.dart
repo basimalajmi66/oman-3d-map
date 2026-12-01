@@ -373,60 +373,85 @@ class _OverlayCardState extends State<OverlayCard> {
           ],
         ),
         sep(),
-        // the quick result
-        Column(
-          key: const Key('overlay_quick'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              quickTitle,
-              key: due
-                  ? const Key('overlay_result')
-                  : running
-                  ? const Key('overlay_result_wait')
-                  : null,
-              style: TextStyle(
-                color: due ? Colors.amberAccent : Colors.white60,
-                fontSize: 11,
-                fontWeight: due ? FontWeight.bold : null,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Row(
+        // the quick result (Lite: the active strategy and the rule behind the answer instead)
+        if (_data['lite'] == true)
+          SizedBox(
+            width: 300,
+            child: Column(
+              key: const Key('overlay_strategy'),
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final (o, c) in const [
-                  ('win', SignalColors.buy),
-                  ('loss', SignalColors.sell),
-                  ('draw', Colors.blueGrey),
-                ]) ...[
-                  FilledButton(
-                    key: Key('overlay_result_$o'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c,
-                      minimumSize: const Size(64, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () => send?.call(
-                      due ? {'cmd': 'result', 'id': p0!['id'], 'outcome': o} : {'cmd': 'quick_result', 'outcome': o},
-                    ),
-                    child: Text(t(o), style: const TextStyle(fontSize: 13)),
-                  ),
-                  gap(4),
-                ],
-                if (target != null)
-                  IconButton(
-                    key: const Key('overlay_result_skip'),
-                    tooltip: t('live_not_taken'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => send?.call({'cmd': 'skip_result', 'id': target['id']}),
-                    icon: const Icon(Icons.block, size: 18, color: Colors.white54),
-                  ),
+                Text(
+                  '${t('lite_active')}: ${_data['strategy'] ?? t('lite_none')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+                Text(
+                  '${_data['reason'] ?? ''}',
+                  key: const Key('overlay_reason'),
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
               ],
             ),
-          ],
-        ),
+          )
+        else
+          Column(
+            key: const Key('overlay_quick'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                quickTitle,
+                key: due
+                    ? const Key('overlay_result')
+                    : running
+                    ? const Key('overlay_result_wait')
+                    : null,
+                style: TextStyle(
+                  color: due ? Colors.amberAccent : Colors.white60,
+                  fontSize: 11,
+                  fontWeight: due ? FontWeight.bold : null,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (o, c) in const [
+                    ('win', SignalColors.buy),
+                    ('loss', SignalColors.sell),
+                    ('draw', Colors.blueGrey),
+                  ]) ...[
+                    FilledButton(
+                      key: Key('overlay_result_$o'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: c,
+                        minimumSize: const Size(64, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => send?.call(
+                        due ? {'cmd': 'result', 'id': p0!['id'], 'outcome': o} : {'cmd': 'quick_result', 'outcome': o},
+                      ),
+                      child: Text(t(o), style: const TextStyle(fontSize: 13)),
+                    ),
+                    gap(4),
+                  ],
+                  if (target != null)
+                    IconButton(
+                      key: const Key('overlay_result_skip'),
+                      tooltip: t('live_not_taken'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => send?.call({'cmd': 'skip_result', 'id': target['id']}),
+                      icon: const Icon(Icons.block, size: 18, color: Colors.white54),
+                    ),
+                ],
+              ),
+            ],
+          ),
         sep(),
         // actions
         FilledButton.icon(
@@ -465,7 +490,7 @@ class _OverlayCardState extends State<OverlayCard> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.lightGreenAccent, fontSize: 12),
           )
-        : _data['reason'] != null && sig != 'WAIT'
+        : _data['reason'] != null && sig != 'WAIT' && _data['lite'] != true
         ? Text(
             '${_data['reason']}',
             key: const Key('overlay_reason'),
@@ -500,10 +525,7 @@ class _OverlayCardState extends State<OverlayCard> {
         pick('overlay_tf', t('live_candle'), (_data['timeframe_sec'] as num?)?.toInt() ?? 30, _timeframes, 'set_tf'),
         gap(),
         pick('overlay_dur', t('live_trade'), (_data['duration_min_sec'] as num?)?.toInt() ?? 60, _durations, 'set_dur'),
-        sep(),
-        seg('demo'),
-        gap(4),
-        seg('real'),
+        if (_data['lite'] != true) ...[sep(), seg('demo'), gap(4), seg('real')],
         sep(),
         Text(t('live_fast'), style: small),
         Switch(

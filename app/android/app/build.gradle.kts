@@ -31,6 +31,21 @@ android {
         versionName = flutter.versionName
     }
 
+    // Two apps from one code base: the full assistant, and UATA Lite (only the floating strip over the trading app,
+    // video / image readers and one active strategy). Different application ids, so both can be installed side by side.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            manifestPlaceholders["appLabel"] = "UATA"
+        }
+        create("lite") {
+            dimension = "edition"
+            applicationId = "com.uata.lite"
+            manifestPlaceholders["appLabel"] = "UATA Lite"
+        }
+    }
+
     // One fixed key for every build (CI runners otherwise make a new debug key each time, and Android then refuses
     // to install a new version over the old one). It only lets a build replace an earlier UATA build; it protects
     // no secret (the app stores no passwords).

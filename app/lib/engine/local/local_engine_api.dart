@@ -314,6 +314,26 @@ class LocalEngineApi implements EngineApi {
         }
         return engine.knowledge.addFile(file.name, bytes, title: title, category: category, tags: tags, preExtracted: pre);
       });
+  /// UATA Lite: the whole speech of a video as text (on the device), without keeping the video in a library.
+  Future<String> transcribeVideoText(UploadFile file) => _run(() async {
+        if (engine.speech == null) throw EngineException(501, 'speech recognition is not available on this device');
+        final bytes = await _allBytes(file);
+        final lower = file.name.toLowerCase();
+        final dot = lower.lastIndexOf('.');
+        final (chunks, error) = await _transcribeVideo(bytes, dot < 0 ? '.mp4' : lower.substring(dot));
+        if (error != null) throw EngineException(422, error);
+        return chunks.map((c) => c.text).join('\n');
+      });
+
+  /// UATA Lite: the text written in a picture (a strategy card, a screenshot of notes), Arabic + English OCR.
+  Future<String> imageText(UploadFile file) => _run(() async {
+        final ocr = engine.pageOcr;
+        if (ocr == null) throw EngineException(501, 'text reading (OCR) is not available on this device');
+        final bytes = await _allBytes(file);
+        final lower = file.name.toLowerCase();
+        return (await ocr(bytes, lower.endsWith('.png') ? 'png' : 'jpg')).trim();
+      });
+
   /// Speech of a video → timed pieces (on-device speech recognition; nothing leaves the phone).
   Future<(List<kx.Chunk>, String?)> _transcribeVideo(Uint8List bytes, String ext) async {
     final tmp = File('${Directory.systemTemp.path}/uata_video_${DateTime.now().microsecondsSinceEpoch}$ext');
