@@ -103,6 +103,23 @@ const conceptMap = <String, Map<String, List<Map<String, dynamic>>>>{
     'long': [{'id': 'chart_pattern', 'name': 'ascending_triangle'}],
     'short': []
   },
+  'three_white_soldiers': {
+    'long': [{'id': 'chart_pattern', 'name': 'three_white_soldiers'}],
+    'short': []
+  },
+  'three_black_crows': {
+    'long': [],
+    'short': [{'id': 'chart_pattern', 'name': 'three_black_crows'}]
+  },
+  // "check for nearby resistance / support": the trade needs room — no level within 1 ATR in its way
+  'resistance_check': {
+    'long': [{'id': 'room_above'}],
+    'short': [{'id': 'room_above'}]
+  },
+  'support_check': {
+    'long': [{'id': 'room_below'}],
+    'short': [{'id': 'room_below'}]
+  },
   'gap_retest': {
     'long': [{'id': 'chart_pattern', 'name': 'gap_retest_bull'}],
     'short': [{'id': 'chart_pattern', 'name': 'gap_retest_bear'}]
@@ -112,7 +129,11 @@ const conceptMap = <String, Map<String, List<Map<String, dynamic>>>>{
 const untestableConcepts = {'news', 'liquidity', 'supply_demand', 'volume', 'atr', 'pin_bar'};
 
 /// A chart pattern's own break replaces the generic "breakout above/below a level".
-const patternConcepts = {'double_top', 'double_bottom', 'head_shoulders', 'bull_flag', 'ascending_triangle', 'gap_retest'};
+const patternConcepts = {
+  'double_top', 'double_bottom', 'head_shoulders', 'bull_flag', 'ascending_triangle', 'gap_retest', //
+  'three_white_soldiers', 'three_black_crows',
+};
+const soldierConcepts = {'three_white_soldiers', 'three_black_crows'};
 
 List<Map<String, dynamic>> _dedup(List<Map<String, dynamic>> conds) {
   final seen = <String>{};
@@ -132,6 +153,12 @@ Map<String, dynamic> translateRules(List<Map<String, dynamic>> rules, {int durat
     final acts = {...(r['actions'] as List? ?? const [])};
     var concepts = {...(r['conditions'] as List? ?? const []).cast<String>()}.toList()..sort();
     if (concepts.any(patternConcepts.contains)) concepts = [for (final c in concepts) if (c != 'breakout' && c != 'trend') c];
+    if (concepts.any(soldierConcepts.contains)) {
+      concepts = [for (final c in concepts) if (c != 'uptrend' && c != 'downtrend') c]; // the pattern includes the move before it
+    }
+    for (final (check, level) in const [('resistance_check', 'resistance'), ('support_check', 'support')]) {
+      if (concepts.contains(check)) concepts = [for (final c in concepts) if (c != level) c]; // the check, not "trade at it"
+    }
     final bad = concepts.where((c) => untestableConcepts.contains(c) || !conceptMap.containsKey(c));
     if (bad.isNotEmpty || concepts.isEmpty) {
       untestable.add(r['text'] as String);

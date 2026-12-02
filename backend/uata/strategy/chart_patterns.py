@@ -169,9 +169,35 @@ def _gap_retest(fs, i: int, up: bool) -> bool:
     return False
 
 
+def _soldiers(fs, i: int, up: bool) -> bool:
+    """Three white soldiers (up) / three black crows (down), as the user's strategy states them: a move the other way
+    before, then 3 candles in a row of the new colour, each closing beyond the previous one, with strong bodies (at
+    least half of the range and at least 80 % of the average body of the 10 candles before) and relatively small wicks
+    on the side of the move (at most half the body)."""
+    a = _atr(fs, i)
+    if a is None or i < 13:
+        return False
+    s = i - 2
+    avg = sum(abs(float(fs.c[q]) - float(fs.o[q])) for q in range(s - 10, s)) / 10
+    for j in range(s, i + 1):
+        o, h, low, c = float(fs.o[j]), float(fs.h[j]), float(fs.l[j]), float(fs.c[j])
+        body, rng = abs(c - o), h - low
+        if rng <= 0 or (c <= o if up else c >= o) or body < 0.5 * rng or body < 0.8 * avg:
+            return False
+        wick = h - max(o, c) if up else min(o, c) - low
+        if wick > 0.5 * body:
+            return False
+        if j > s and (c <= float(fs.c[j - 1]) if up else c >= float(fs.c[j - 1])):
+            return False
+    move = float(fs.c[s - 1]) - float(fs.c[s - 9])  # the 8 candles before the pattern
+    return move < -0.8 * a if up else move > 0.8 * a
+
+
 CHART_PATTERNS = {
     "double_top": double_top, "double_bottom": double_bottom, "head_shoulders": head_shoulders,
     "bull_flag": bull_flag, "ascending_triangle": ascending_triangle,
     "gap_retest_bull": lambda fs, i: _gap_retest(fs, i, True),
     "gap_retest_bear": lambda fs, i: _gap_retest(fs, i, False),
+    "three_white_soldiers": lambda fs, i: _soldiers(fs, i, True),
+    "three_black_crows": lambda fs, i: _soldiers(fs, i, False),
 }

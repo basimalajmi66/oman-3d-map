@@ -80,3 +80,26 @@ def test_chart_pattern_condition_validates():
     assert cnd.validate({"id": "chart_pattern", "name": "head_shoulders"})["name"] == "head_shoulders"
     with pytest.raises(ValueError):
         cnd.validate({"id": "chart_pattern", "name": "cup_and_handle"})
+
+
+def test_three_white_soldiers_and_black_crows():
+    def build(up: bool):
+        o, h, low, c = [], [], [], []
+        p = 100.0
+        for q in range(60):
+            n = p + (0.05 if q % 2 == 0 else -0.05)
+            o.append(p); c.append(n); h.append(max(p, n) + 0.04); low.append(min(p, n) - 0.04); p = n
+        step = -0.25 if up else 0.25
+        for _ in range(9):  # the move before the pattern
+            n = p + step
+            o.append(p); c.append(n); h.append(max(p, n) + 0.03); low.append(min(p, n) - 0.03); p = n
+        for _ in range(3):  # three strong candles the other way, small wicks on the side of the move
+            n = p + (0.3 if up else -0.3)
+            o.append(p); c.append(n)
+            h.append(max(p, n) + (0.04 if up else 0.02)); low.append(min(p, n) - (0.02 if up else 0.04)); p = n
+        return FeatureSet(o, h, low, c)
+    up, down = build(True), build(False)
+    assert CHART_PATTERNS["three_white_soldiers"](up, up.n - 1)
+    assert not CHART_PATTERNS["three_black_crows"](up, up.n - 1)
+    assert CHART_PATTERNS["three_black_crows"](down, down.n - 1)
+    assert not CHART_PATTERNS["three_white_soldiers"](up, up.n - 2)  # only two of the three yet

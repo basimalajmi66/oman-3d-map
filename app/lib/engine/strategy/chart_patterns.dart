@@ -138,10 +138,33 @@ bool _gapRetest(FeatureSet fs, int i, bool up) {
   return false;
 }
 
-const chartPatternNames = ['double_top', 'double_bottom', 'head_shoulders', 'bull_flag', 'ascending_triangle', 'gap_retest_bull', 'gap_retest_bear'];
+/// Three white soldiers (up) / three black crows (down) — see chart_patterns.py `_soldiers`.
+bool _soldiers(FeatureSet fs, int i, bool up) {
+  final a = _atr(fs, i);
+  if (a == null || i < 13) return false;
+  final s = i - 2;
+  var sum = 0.0;
+  for (var q = s - 10; q < s; q++) {
+    sum += (fs.c[q] - fs.o[q]).abs();
+  }
+  final avg = sum / 10;
+  for (var j = s; j <= i; j++) {
+    final o = fs.o[j], h = fs.h[j], low = fs.l[j], c = fs.c[j];
+    final body = (c - o).abs(), rng = h - low;
+    if (rng <= 0 || (up ? c <= o : c >= o) || body < 0.5 * rng || body < 0.8 * avg) return false;
+    final wick = up ? h - math.max(o, c) : math.min(o, c) - low;
+    if (wick > 0.5 * body) return false;
+    if (j > s && (up ? c <= fs.c[j - 1] : c >= fs.c[j - 1])) return false;
+  }
+  final move = fs.c[s - 1] - fs.c[s - 9]; // the 8 candles before the pattern
+  return up ? move < -0.8 * a : move > 0.8 * a;
+}
+
+const chartPatternNames = ['double_top', 'double_bottom', 'head_shoulders', 'bull_flag', 'ascending_triangle', 'gap_retest_bull', 'gap_retest_bear', 'three_white_soldiers', 'three_black_crows'];
 
 final Map<String, bool Function(FeatureSet, int)> chartPatterns = {
   'double_top': doubleTop, 'double_bottom': doubleBottom, 'head_shoulders': headShoulders, //
   'bull_flag': bullFlag, 'ascending_triangle': ascendingTriangle,
   'gap_retest_bull': (fs, i) => _gapRetest(fs, i, true), 'gap_retest_bear': (fs, i) => _gapRetest(fs, i, false),
+  'three_white_soldiers': (fs, i) => _soldiers(fs, i, true), 'three_black_crows': (fs, i) => _soldiers(fs, i, false),
 };

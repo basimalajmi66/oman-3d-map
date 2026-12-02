@@ -44,6 +44,7 @@ String _strip(String s, String chars) {
 const chartPatternSide = {
   'double_top': 'act_sell', 'double_bottom': 'act_buy', 'head_shoulders': 'act_sell', //
   'bull_flag': 'act_buy', 'ascending_triangle': 'act_buy',
+  'three_white_soldiers': 'act_buy', 'three_black_crows': 'act_sell',
 };
 const _contextSentences = 3; // a pattern named in one of the previous sentences is what "it" refers to
 /// "wait for the price to reach the gap, then enter" is a conditional ENTRY, not a no-trade rule.

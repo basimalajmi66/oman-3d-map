@@ -746,6 +746,7 @@ List<SetupHit> detectSetups(FeatureSet fs) {
     if (e.value.$2(k)) out.add(SetupHit(e.key, e.value.$1, 'price_action'));
   }
   for (final e in chartPatterns.entries) {
+    if (_candles.containsKey(e.key)) continue; // three soldiers / crows: already checked as a candle pattern
     if (e.value(fs, k.i)) out.add(SetupHit(e.key, allSetups[e.key]!.$1, allSetups[e.key]!.$2));
   }
   return out;

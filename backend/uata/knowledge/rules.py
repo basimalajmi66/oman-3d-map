@@ -42,7 +42,8 @@ class CandidateRule:
 
 # chart patterns have a direction of their own: "when the neckline breaks" after "head and shoulders" means sell
 CHART_PATTERN_SIDE = {"double_top": "act_sell", "double_bottom": "act_buy", "head_shoulders": "act_sell",
-                      "bull_flag": "act_buy", "ascending_triangle": "act_buy"}
+                      "bull_flag": "act_buy", "ascending_triangle": "act_buy",
+                      "three_white_soldiers": "act_buy", "three_black_crows": "act_sell"}
 CONTEXT_SENTENCES = 3  # a pattern named in one of the previous sentences is what "it" refers to
 # "wait for the price to reach the gap, then enter" is a conditional ENTRY, not a no-trade rule
 WAIT_THEN_ENTER = re.compile(r"\bwait (?:for|until)\b.*\benter\b|(?<![؀-ۿ])انتظر(?![؀-ۿ]).*(?<![؀-ۿ])(?:ثم )?ادخل(?![؀-ۿ])")

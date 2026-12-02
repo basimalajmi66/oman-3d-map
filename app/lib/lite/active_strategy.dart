@@ -42,6 +42,7 @@ class ActiveStrategy {
 
   /// Reads the rules of a text. Rules with no testable condition are listed in `untestable`.
   static ActiveStrategy fromText(String text, {required String name, required String source}) {
+    text = structuredToSentences(text);
     final rules = <LiteRule>[];
     final untestable = <String>[];
     final entries = <(String, Map<String, dynamic>)>[];
@@ -71,6 +72,52 @@ class ActiveStrategy {
   }
 
   bool get usable => rules.isNotEmpty;
+
+  static final _heading = RegExp(r'(^|[^A-Za-z])(BUY|SELL|CALL|PUT)([^A-Za-z]|$)|شراء|بيع', caseSensitive: false);
+  static final _bullet = RegExp(r'^\s*([-•*·▪●]|\d+[.)])\s*');
+
+  /// A strategy written as a heading with BUY / SELL and points under it ("BUY – Three White Soldiers:" then
+  /// "- Detect 3 consecutive bullish candles" …) becomes one sentence the rule reader understands:
+  /// "When (point) and (point) …, buy." Text in any other form is left as it is.
+  static String structuredToSentences(String text) {
+    final lines = text.split(RegExp(r'\r?\n'));
+    final out = <String>[];
+    var i = 0;
+    while (i < lines.length) {
+      final line = lines[i].trim();
+      final m = _heading.firstMatch(line);
+      final isHeading = line.isNotEmpty && !_bullet.hasMatch(lines[i]) && m != null && line.length <= 80 &&
+          (line.endsWith(':') || line.endsWith('：') || RegExp(r'^\W*(BUY|SELL|CALL|PUT|شراء|بيع)', caseSensitive: false).hasMatch(line));
+      if (!isHeading) {
+        out.add(lines[i]);
+        i++;
+        continue;
+      }
+      final word = m.group(0)!.toUpperCase();
+      final buy = word.contains('BUY') || word.contains('CALL') || word.contains('شراء');
+      final points = <String>[];
+      var j = i + 1;
+      while (j < lines.length) {
+        final l = lines[j];
+        if (l.trim().isEmpty) {
+          j++;
+          continue;
+        }
+        if (!_bullet.hasMatch(l)) break;
+        points.add(l.replaceFirst(_bullet, '').trim().replaceAll(RegExp(r'[.。]+$'), ''));
+        j++;
+      }
+      if (points.isEmpty) {
+        out.add(lines[i]);
+        i++;
+        continue;
+      }
+      out.add('${line.replaceAll(RegExp(r'[:：]+$'), '')}.');
+      out.add('When ${points.join(' and ')}, ${buy ? 'buy' : 'sell'}.');
+      i = j;
+    }
+    return out.join('\n');
+  }
 
   /// BUY / SELL / null on the last closed candle of a chart reading, with the rule that gave it, or the reason
   /// there is none ('few_candles' when the picture holds too few closed candles for the indicators).

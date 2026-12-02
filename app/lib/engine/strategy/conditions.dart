@@ -30,6 +30,18 @@ bool _breakout(FeatureSet fs, int i, bool up) {
   return false;
 }
 
+/// No level of `kind` between the close and atrMult ATR beyond it (room for the trade to run).
+bool _room(FeatureSet fs, int i, String kind, double atrMult) {
+  final a = fs.atr[i], c = fs.c[i];
+  if (a.isNaN) return false;
+  for (final lv in fs.levels(i)) {
+    if (lv.$2 != kind) continue;
+    final d = kind == 'resistance' ? lv.$1 - c : c - lv.$1;
+    if (0 <= d && d <= atrMult * a) return false;
+  }
+  return true;
+}
+
 bool _cross(List<double> a, List<double> b, int i, bool up) {
   if (i < 1 || a[i - 1].isNaN || b[i - 1].isNaN || a[i].isNaN || b[i].isNaN) return false;
   return up ? a[i - 1] <= b[i - 1] && a[i] > b[i] : a[i - 1] >= b[i - 1] && a[i] < b[i];
@@ -86,6 +98,10 @@ final Map<String, CondSpec> catalog = {
       (fs, i, p) => fs.patterns(i).contains(p['name'])),
   'chart_pattern': CondSpec({'name': 'double_bottom'}, 'كسر نموذج {name}', '{name} break',
       (fs, i, p) => chartPatterns[p['name']]!(fs, i)),
+  'room_above': CondSpec({'atr': 1.0}, 'لا مقاومة خلال {atr} ATR فوق السعر', 'no resistance within {atr} ATR above',
+      (fs, i, p) => _room(fs, i, 'resistance', _n(p['atr']))),
+  'room_below': CondSpec({'atr': 1.0}, 'لا دعم خلال {atr} ATR تحت السعر', 'no support within {atr} ATR below',
+      (fs, i, p) => _room(fs, i, 'support', _n(p['atr']))),
   'market': CondSpec({'condition': 'trending'}, 'سوق {condition}', 'market {condition}',
       (fs, i, p) => fs.marketCondition(i) == p['condition']),
   'bullish_candle': CondSpec({}, 'شمعة صاعدة', 'bullish candle', (fs, i, p) => fs.c[i] > fs.o[i]),
@@ -183,10 +199,15 @@ const _chartPatternAr = {
   'double_top': 'القمة المزدوجة (بيع)', 'double_bottom': 'القاع المزدوج (شراء)', 'head_shoulders': 'الرأس والكتفين (بيع)', //
   'bull_flag': 'العلم الصاعد (شراء)', 'ascending_triangle': 'المثلث الصاعد (شراء)',
   'gap_retest_bull': 'الفجوة الصاعدة: عودة السعر إليها (شراء)', 'gap_retest_bear': 'الفجوة الهابطة: عودة السعر إليها (بيع)',
+  'three_white_soldiers': 'الجنود البيض الثلاثة (شراء)', 'three_black_crows': 'الغربان السود الثلاثة (بيع)',
 };
 
 String describe(Cond cond, [String lang = 'en']) {
-  if (lang == 'ar' && cond['id'] == 'chart_pattern') return 'كسر نموذج ${_chartPatternAr[cond['name']] ?? cond['name']}';
+  if (lang == 'ar' && cond['id'] == 'chart_pattern') {
+    final n = cond['name'];
+    final soldiers = n == 'three_white_soldiers' || n == 'three_black_crows'; // a candle pattern, not a break
+    return '${soldiers ? 'نموذج' : 'كسر نموذج'} ${_chartPatternAr[n] ?? n}';
+  }
   var tpl = lang == 'ar' ? catalog[cond['id']]!.ar : catalog[cond['id']]!.en;
   for (final e in cond.entries) {
     if (e.key != 'id') tpl = tpl.replaceAll('{${e.key}}', '${e.value}');
@@ -195,7 +216,7 @@ String describe(Cond cond, [String lang = 'en']) {
 }
 
 const _expensive = {
-  'near_support': 3, 'near_resistance': 3, 'breakout_up': 3, 'breakdown': 3, 'pattern': 2, 'chart_pattern': 3, //
+  'near_support': 3, 'near_resistance': 3, 'breakout_up': 3, 'breakdown': 3, 'pattern': 2, 'chart_pattern': 3, 'room_above': 3, 'room_below': 3, //
   'trend_up': 2, 'trend_down': 2, 'trend_sideways': 2, 'market': 2,
 };
 

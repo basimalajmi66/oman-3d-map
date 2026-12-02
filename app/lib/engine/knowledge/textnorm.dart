@@ -46,6 +46,15 @@ const _glossarySource = <String, List<String>>{
   'head_shoulders': ['head and shoulders', 'head & shoulders', 'راس وكتفين', 'الراس والكتفين', 'راس و كتفين'],
   'bull_flag': ['bull flag', 'bullish flag', 'علم صاعد', 'العلم الصاعد'],
   'ascending_triangle': ['ascending triangle', 'مثلث صاعد', 'المثلث الصاعد'],
+  'three_white_soldiers': ['three white soldiers', '3 white soldiers', 'three consecutive bullish candles', //
+    '3 consecutive bullish candles', 'three bullish candles in a row', '3 bullish candles in a row', //
+    'الجنود البيض الثلاثه', 'ثلاث شموع صاعده متتاليه', '3 شموع صاعده متتاليه'],
+  'three_black_crows': ['three black crows', '3 black crows', 'three consecutive bearish candles', //
+    '3 consecutive bearish candles', 'three bearish candles in a row', '3 bearish candles in a row', //
+    'الغربان السود الثلاثه', 'ثلاث شموع هابطه متتاليه', '3 شموع هابطه متتاليه'],
+  'resistance_check': ['check for nearby resistance', 'nearby resistance', 'no resistance nearby', 'room to resistance', //
+    'مقاومه قريبه'],
+  'support_check': ['check for nearby support', 'nearby support', 'no support nearby', 'room to support', 'دعم قريب'],
   'gap_retest': ['imbalance', 'fair value gap', 'fvg', 'the gap', 'فجوه', 'الفجوه', 'فجوه سعريه'],
   'news': ['news', 'الاخبار', 'خبر'],
   // actions

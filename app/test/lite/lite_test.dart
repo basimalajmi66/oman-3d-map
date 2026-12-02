@@ -35,6 +35,72 @@ void main() {
     expect(ActiveStrategy.fromText('Nice weather today.', name: 'x', source: 'text').usable, isFalse);
   });
 
+  test('a strategy written as BUY / SELL headings with points (the user\'s Three Soldiers / Crows text) is read exactly', () {
+    const text = '''Three White Soldiers & Three Black Crows Strategy
+
+BUY – Three White Soldiers:
+
+- Identify a preceding downtrend.
+- Detect 3 consecutive bullish candles.
+- Each candle must close higher than the previous one.
+- Confirm strong candle bodies and relatively small upper wicks.
+- Check for nearby resistance.
+- Generate BUY only after the third candle closes and confirmation is sufficient.
+
+SELL – Three Black Crows:
+
+- Identify a preceding uptrend.
+- Detect 3 consecutive bearish candles.
+- Check for nearby support.
+- Generate SELL only after the third candle closes and confirmation is sufficient.
+
+Trading Rules:
+
+- Trade duration: 1–3 minutes.
+- Output only: BUY, SELL, or WAIT.
+- Never execute trades automatically.''';
+    final s = ActiveStrategy.fromText(text, name: 'soldiers', source: 'text');
+    expect(s.rules, hasLength(2));
+    final buy = s.rules.firstWhere((r) => ((r.definition['long'] as Map)['all'] as List).isNotEmpty);
+    expect((buy.definition['long'] as Map)['all'], [
+      {'id': 'room_above', 'atr': 1.0},
+      {'id': 'chart_pattern', 'name': 'three_white_soldiers'},
+    ]);
+    final sell = s.rules.firstWhere((r) => ((r.definition['short'] as Map)['all'] as List).isNotEmpty);
+    expect((sell.definition['short'] as Map)['all'], [
+      {'id': 'room_below', 'atr': 1.0},
+      {'id': 'chart_pattern', 'name': 'three_black_crows'},
+    ]);
+    expect(buy.describe('ar').single, contains('الجنود البيض الثلاثة'));
+  });
+
+  test('three white soldiers after a decline give BUY on the third closed candle', () {
+    // 60 quiet candles, a decline, then 3 strong bullish candles with small upper wicks, each closing higher
+    final c = <Map<String, dynamic>>[];
+    var p = 100.0;
+    for (var q = 0; q < 60; q++) {
+      final n = p + (q.isEven ? 0.05 : -0.05);
+      c.add({'status': 'closed', 'rel_open': p, 'rel_high': (p > n ? p : n) + 0.04, 'rel_low': (p < n ? p : n) - 0.04, 'rel_close': n});
+      p = n;
+    }
+    for (var q = 0; q < 9; q++) {
+      final n = p - 0.25;
+      c.add({'status': 'closed', 'rel_open': p, 'rel_high': p + 0.03, 'rel_low': n - 0.03, 'rel_close': n});
+      p = n;
+    }
+    for (var q = 0; q < 3; q++) {
+      final n = p + 0.3;
+      c.add({'status': 'closed', 'rel_open': p, 'rel_high': n + 0.04, 'rel_low': p - 0.02, 'rel_close': n});
+      p = n;
+    }
+    final s = ActiveStrategy.fromText('When there are 3 consecutive bullish candles, buy.', name: 's', source: 'text');
+    final (side, rule, why) = s.evaluate({'usable': true, 'candles': c});
+    expect(side, 'BUY', reason: '$why');
+    expect(rule!.text, contains('bullish'));
+    // two of the three only: nothing yet
+    expect(s.evaluate({'usable': true, 'candles': c.sublist(0, c.length - 1)}).$1, isNull);
+  });
+
   test('on a chart: the first rule that holds on the last closed candle gives the signal; too few candles → said so', () {
     // a strong rise: RSI ends well above 70 → "sell when overbought" fires
     final up = series(5, n: 120, drift: 0.002, vol: 0.0004);

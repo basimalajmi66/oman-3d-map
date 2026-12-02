@@ -221,6 +221,9 @@ void main() {
           {'text': 'enter at the gap', 'actions': ['act_enter'], 'conditions': ['gap_retest']},
           {'text': 'enter at support', 'actions': ['act_enter'], 'conditions': ['support']},
           {'text': 'bull flag breaks out', 'actions': ['act_buy'], 'conditions': ['breakout', 'bull_flag']},
+          {'text': 'soldiers after a downtrend, room above', 'actions': ['act_buy'],
+            'conditions': ['downtrend', 'resistance', 'resistance_check', 'three_white_soldiers']},
+          {'text': 'crows, nearby support check', 'actions': ['act_sell'], 'conditions': ['support', 'support_check', 'three_black_crows', 'uptrend']},
         ],
         60
       ],

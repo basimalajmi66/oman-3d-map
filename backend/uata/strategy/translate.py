@@ -37,12 +37,19 @@ CONCEPT_MAP: dict[str, dict[str, list[dict]]] = {
     "head_shoulders": {"long": [], "short": [{"id": "chart_pattern", "name": "head_shoulders"}]},
     "bull_flag": {"long": [{"id": "chart_pattern", "name": "bull_flag"}], "short": []},
     "ascending_triangle": {"long": [{"id": "chart_pattern", "name": "ascending_triangle"}], "short": []},
+    "three_white_soldiers": {"long": [{"id": "chart_pattern", "name": "three_white_soldiers"}], "short": []},
+    "three_black_crows": {"long": [], "short": [{"id": "chart_pattern", "name": "three_black_crows"}]},
+    # "check for nearby resistance / support": the trade needs room — no level within 1 ATR in its way
+    "resistance_check": {"long": [{"id": "room_above"}], "short": [{"id": "room_above"}]},
+    "support_check": {"long": [{"id": "room_below"}], "short": [{"id": "room_below"}]},
     "gap_retest": {"long": [{"id": "chart_pattern", "name": "gap_retest_bull"}],
                    "short": [{"id": "chart_pattern", "name": "gap_retest_bear"}]},  # every condition is already evaluated on a closed candle
 }
 UNTESTABLE = {"news", "liquidity", "supply_demand", "volume", "atr", "pin_bar"}
 # a chart pattern's own break replaces the generic "breakout above/below a level"
-PATTERN_CONCEPTS = {"double_top", "double_bottom", "head_shoulders", "bull_flag", "ascending_triangle", "gap_retest"}
+PATTERN_CONCEPTS = {"double_top", "double_bottom", "head_shoulders", "bull_flag", "ascending_triangle", "gap_retest",
+                    "three_white_soldiers", "three_black_crows"}
+SOLDIER_CONCEPTS = {"three_white_soldiers", "three_black_crows"}
 
 
 def _dedup(conds: list[dict]) -> list[dict]:
@@ -63,6 +70,11 @@ def translate_rules(rules: list[dict], duration_sec: int = 120) -> dict:
         concepts = sorted(set(r.get("conditions", [])))  # deterministic order
         if PATTERN_CONCEPTS & set(concepts):
             concepts = [c for c in concepts if c not in ("breakout", "trend")]
+        if SOLDIER_CONCEPTS & set(concepts):  # the pattern includes the move before it
+            concepts = [c for c in concepts if c not in ("uptrend", "downtrend")]
+        for check, level in (("resistance_check", "resistance"), ("support_check", "support")):
+            if check in concepts:  # "nearby resistance" is the check, not "trade at the resistance"
+                concepts = [c for c in concepts if c != level]
         bad = (set(concepts) & UNTESTABLE) | {c for c in concepts if c not in CONCEPT_MAP and c not in UNTESTABLE}
         if bad or not concepts:
             untestable.append(r["text"])

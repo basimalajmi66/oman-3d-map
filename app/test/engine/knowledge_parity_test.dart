@@ -31,6 +31,8 @@ const texts = [
   'You should never enter after this move. When price moves that fast, it creates an imbalance. '
       'We simply wait for price to reach the gap and then we enter with confidence.',
   'القمة المزدوجة. عندما يكسر السعر خط العنق بع لمدة دقيقتين. انتظر وصول السعر إلى الفجوة ثم ادخل.',
+  'When there are 3 consecutive bullish candles after a downtrend and no resistance nearby, buy. '
+      'إذا ظهرت ثلاث شموع هابطة متتالية بعد اتجاه صاعد وتحقق دعم قريب فبع.',
 ];
 
 void main() {

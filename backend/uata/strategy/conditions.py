@@ -37,6 +37,17 @@ def _near(fs: FeatureSet, i: int, kind: str, atr_mult: float) -> bool:
     return any(k == kind and abs(p - fs.c[i]) <= atr_mult * a for p, k, _ in fs.levels(i))
 
 
+def _room(fs: FeatureSet, i: int, kind: str, atr_mult: float) -> bool:
+    """No level of `kind` between the close and atr_mult ATR beyond it (room for the trade to run)."""
+    a, c = fs.atr[i], fs.c[i]
+    if _nan(float(a)):
+        return False
+    for p, k, _ in fs.levels(i):
+        if k == kind and (0 <= p - c <= atr_mult * a if kind == "resistance" else 0 <= c - p <= atr_mult * a):
+            return False
+    return True
+
+
 def _cross(a, b, i: int, up: bool) -> bool:
     """a crosses b at bar i (all four values known)."""
     if i < 1 or any(_nan(float(x)) for x in (a[i - 1], b[i - 1], a[i], b[i])):
@@ -102,6 +113,10 @@ CATALOG: dict[str, dict[str, Any]] = {
                 "fn": lambda fs, i, p: p["name"] in fs.patterns(i)},
     "chart_pattern": {"params": {"name": "double_bottom"}, "ar": "كسر نموذج {name}", "en": "{name} break",
                       "fn": lambda fs, i, p: CHART_PATTERNS[p["name"]](fs, i)},
+    "room_above": {"params": {"atr": 1.0}, "ar": "لا مقاومة خلال {atr} ATR فوق السعر", "en": "no resistance within {atr} ATR above",
+                   "fn": lambda fs, i, p: _room(fs, i, "resistance", p["atr"])},
+    "room_below": {"params": {"atr": 1.0}, "ar": "لا دعم خلال {atr} ATR تحت السعر", "en": "no support within {atr} ATR below",
+                   "fn": lambda fs, i, p: _room(fs, i, "support", p["atr"])},
     "market": {"params": {"condition": "trending"}, "ar": "سوق {condition}", "en": "market {condition}",
                "fn": lambda fs, i, p: fs.market_condition(i) == p["condition"]},
     "bullish_candle": {"params": {}, "ar": "شمعة صاعدة", "en": "bullish candle", "fn": lambda fs, i, p: fs.c[i] > fs.o[i]},
@@ -197,7 +212,7 @@ def describe(cond: dict, lang: str = "en") -> str:
     return tpl.format(**{k: v for k, v in cond.items() if k != "id"})
 
 
-EXPENSIVE = {"near_support": 3, "near_resistance": 3, "breakout_up": 3, "breakdown": 3, "pattern": 2, "chart_pattern": 3,
+EXPENSIVE = {"near_support": 3, "near_resistance": 3, "breakout_up": 3, "breakdown": 3, "pattern": 2, "chart_pattern": 3, "room_above": 3, "room_below": 3,
              "trend_up": 2, "trend_down": 2, "trend_sideways": 2, "market": 2}
 
 
