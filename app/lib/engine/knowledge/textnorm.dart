@@ -52,6 +52,11 @@ const _glossarySource = <String, List<String>>{
   'three_black_crows': ['three black crows', '3 black crows', 'three consecutive bearish candles', //
     '3 consecutive bearish candles', 'three bearish candles in a row', '3 bearish candles in a row', //
     'الغربان السود الثلاثه', 'ثلاث شموع هابطه متتاليه', '3 شموع هابطه متتاليه'],
+  'alligator': ['alligator', 'التمساح', 'مؤشر التمساح', 'اليغيتور', 'الاليغيتور'],
+  'momentum_bars': ['indicator bars', 'momentum bars', 'momentum indicator', 'red bars', 'green bars', 'مؤشر الزخم', //
+    'اعمده الزخم', 'اعمده المؤشر'],
+  'macd_signal': ['signal line', 'blue line', 'خط الاشاره', 'الخط الازرق'],
+  'sideways': ['sideways', 'sideways market', 'sideways markets', 'ranging market', 'سوق عرضي', 'السوق العرضي'],
   'resistance_check': ['check for nearby resistance', 'nearby resistance', 'no resistance nearby', 'room to resistance', //
     'مقاومه قريبه'],
   'support_check': ['check for nearby support', 'nearby support', 'no support nearby', 'room to support', 'دعم قريب'],

@@ -339,6 +339,11 @@ class StrategyReview extends StatelessWidget {
               ]),
             ),
           ),
+        if (s.notes.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(app.t('lite_settings_read'), style: const TextStyle(fontWeight: FontWeight.bold)),
+          for (final n in s.notes) Text('• ${ActiveStrategy.describeNote(n, app.lang)}', style: const TextStyle(fontSize: 12)),
+        ],
         if (s.untestable.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(app.t('lite_untestable'), style: const TextStyle(fontWeight: FontWeight.bold)),

@@ -120,6 +120,22 @@ const conceptMap = <String, Map<String, List<Map<String, dynamic>>>>{
     'long': [{'id': 'room_below'}],
     'short': [{'id': 'room_below'}]
   },
+  'alligator': {
+    'long': [{'id': 'alligator_up'}],
+    'short': [{'id': 'alligator_down'}]
+  },
+  'momentum_bars': {
+    'long': [{'id': 'momentum_bars_up'}],
+    'short': [{'id': 'momentum_bars_down'}]
+  },
+  'macd_signal': {
+    'long': [{'id': 'macd_above'}],
+    'short': [{'id': 'macd_below'}]
+  },
+  'sideways': {
+    'long': [{'id': 'trend_sideways'}],
+    'short': [{'id': 'trend_sideways'}]
+  },
   'gap_retest': {
     'long': [{'id': 'chart_pattern', 'name': 'gap_retest_bull'}],
     'short': [{'id': 'chart_pattern', 'name': 'gap_retest_bear'}]
@@ -155,6 +171,10 @@ Map<String, dynamic> translateRules(List<Map<String, dynamic>> rules, {int durat
     if (concepts.any(patternConcepts.contains)) concepts = [for (final c in concepts) if (c != 'breakout' && c != 'trend') c];
     if (concepts.any(soldierConcepts.contains)) {
       concepts = [for (final c in concepts) if (c != 'uptrend' && c != 'downtrend') c]; // the pattern includes the move before it
+    }
+    // a named indicator setting replaces the generic word ("momentum bars" → Momentum indicator; "signal line" → MACD side)
+    for (final (specific, generic) in const [('momentum_bars', 'momentum'), ('macd_signal', 'macd')]) {
+      if (concepts.contains(specific)) concepts = [for (final c in concepts) if (c != generic) c];
     }
     for (final (check, level) in const [('resistance_check', 'resistance'), ('support_check', 'support')]) {
       if (concepts.contains(check)) concepts = [for (final c in concepts) if (c != level) c]; // the check, not "trade at it"

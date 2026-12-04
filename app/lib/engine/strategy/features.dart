@@ -61,6 +61,9 @@ class FeatureSet {
   final pivHi = <int>[], pivLo = <int>[];
   final Map<int, List<LevelT>> _levelsCache = {};
 
+  /// Indicators with user-chosen settings, computed on demand (custom_indicators.dart).
+  final Map<String, Object> custom = {};
+
   /// Public form of [_confirmed] for chart patterns.
   List<int> confirmed(List<int> pivs, int i, [int last = 30]) => _confirmed(pivs, i, last);
 

@@ -868,6 +868,7 @@ const Map<String, Map<String, String>> _strings = {
   'lite_reading_video': {'ar': 'يستمع البرنامج للفيديو على الهاتف… قد يستغرق دقيقة أو أكثر', 'en': 'Listening to the video on the phone… this can take a minute or more'},
   'lite_reading_image': {'ar': 'يقرأ البرنامج النص في الصورة…', 'en': 'Reading the text in the picture…'},
   'lite_rules': {'ar': 'القواعد التي يمكن تطبيقها', 'en': 'Rules that can be applied'},
+  'lite_settings_read': {'ar': 'إعدادات المؤشرات كما قرأتها من النص', 'en': 'Indicator settings as read from the text'},
   'lite_untestable': {'ar': 'جمل لم أجد فيها شرطاً يمكن تطبيقه', 'en': 'Sentences with nothing that can be checked'},
   'lite_no_rules': {'ar': 'لم أجد قاعدة شراء أو بيع يمكن تطبيقها في هذا المحتوى. انسخ النص وعدّله ثم استخدم «كتابة استراتيجية».', 'en': 'No buy / sell rule that can be applied was found. Copy the text, edit it and use "Write a strategy".'},
   'lite_activate': {'ar': 'تفعيل هذه الاستراتيجية', 'en': 'Activate this strategy'},

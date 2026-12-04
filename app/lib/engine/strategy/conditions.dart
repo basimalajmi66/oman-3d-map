@@ -4,6 +4,7 @@
 library;
 
 import 'chart_patterns.dart';
+import 'custom_indicators.dart' as ci;
 import 'features.dart';
 
 typedef Cond = Map<String, dynamic>;
@@ -57,6 +58,10 @@ bool _streak(FeatureSet fs, int i, int n, bool up) {
 
 const emaPeriods = [5, 9, 13, 21, 50, 200];
 
+const _alligator = {'jaw': 13, 'jaw_shift': 8, 'teeth': 8, 'teeth_shift': 5, 'lips': 5, 'lips_shift': 3};
+
+bool _ints(Map p, List<String> keys, int lo, int hi) => keys.every((k) => p[k] is int && (p[k] as int) >= lo && (p[k] as int) <= hi);
+
 class CondSpec {
   const CondSpec(this.params, this.ar, this.en, this.fn);
   final Map<String, dynamic> params;
@@ -102,6 +107,18 @@ final Map<String, CondSpec> catalog = {
       (fs, i, p) => _room(fs, i, 'resistance', _n(p['atr']))),
   'room_below': CondSpec({'atr': 1.0}, 'لا دعم خلال {atr} ATR تحت السعر', 'no support within {atr} ATR below',
       (fs, i, p) => _room(fs, i, 'support', _n(p['atr']))),
+  'alligator_down': CondSpec({..._alligator}, 'التمساح هابط ({jaw}/{jaw_shift}، {teeth}/{teeth_shift}، {lips}/{lips_shift})',
+      'Alligator down ({jaw}/{jaw_shift}, {teeth}/{teeth_shift}, {lips}/{lips_shift})', (fs, i, p) => ci.alligatorDir(fs, i, p, true)),
+  'alligator_up': CondSpec({..._alligator}, 'التمساح صاعد ({jaw}/{jaw_shift}، {teeth}/{teeth_shift}، {lips}/{lips_shift})',
+      'Alligator up ({jaw}/{jaw_shift}, {teeth}/{teeth_shift}, {lips}/{lips_shift})', (fs, i, p) => ci.alligatorDir(fs, i, p, false)),
+  'momentum_bars_down': CondSpec({'period': 11, 'window': 5}, 'أعمدة الزخم ({period}) حمراء وهابطة', 'Momentum ({period}) bars red and falling',
+      (fs, i, p) => ci.momentumBars(fs, i, p, true)),
+  'momentum_bars_up': CondSpec({'period': 11, 'window': 5}, 'أعمدة الزخم ({period}) خضراء وصاعدة', 'Momentum ({period}) bars green and rising',
+      (fs, i, p) => ci.momentumBars(fs, i, p, false)),
+  'macd_below': CondSpec({'fast': 12, 'slow': 26, 'signal': 9, 'within': 3}, 'خط MACD ({fast},{slow},{signal}) قطع خط الإشارة للأسفل وبقي تحته',
+      'MACD ({fast},{slow},{signal}) crossed below its signal line and stays below', (fs, i, p) => ci.macdSide(fs, i, p, true)),
+  'macd_above': CondSpec({'fast': 12, 'slow': 26, 'signal': 9, 'within': 3}, 'خط MACD ({fast},{slow},{signal}) قطع خط الإشارة للأعلى وبقي فوقه',
+      'MACD ({fast},{slow},{signal}) crossed above its signal line and stays above', (fs, i, p) => ci.macdSide(fs, i, p, false)),
   'market': CondSpec({'condition': 'trending'}, 'سوق {condition}', 'market {condition}',
       (fs, i, p) => fs.marketCondition(i) == p['condition']),
   'bullish_candle': CondSpec({}, 'شمعة صاعدة', 'bullish candle', (fs, i, p) => fs.c[i] > fs.o[i]),
@@ -170,6 +187,19 @@ Cond validate(Map cond) {
           (params['fast'] as num) < (params['slow'] as num))) {
     throw StrategyError('EMA cross needs fast < slow, both in 5, 9, 13, 21, 50, 200');
   }
+  if ((cid == 'alligator_down' || cid == 'alligator_up') &&
+      !(_ints(params, const ['jaw', 'teeth', 'lips'], 1, 300) && _ints(params, const ['jaw_shift', 'teeth_shift', 'lips_shift'], 0, 100))) {
+    throw StrategyError('Alligator periods must be 1..300 and shifts 0..100');
+  }
+  if ((cid == 'momentum_bars_down' || cid == 'momentum_bars_up') &&
+      !(_ints(params, const ['period'], 1, 200) && _ints(params, const ['window'], 1, 20))) {
+    throw StrategyError('Momentum period must be 1..200 and window 1..20');
+  }
+  if ((cid == 'macd_below' || cid == 'macd_above') &&
+      !(_ints(params, const ['fast', 'slow'], 1, 300) && (params['fast'] as int) < (params['slow'] as int) &&
+          _ints(params, const ['signal'], 1, 100) && _ints(params, const ['within'], 1, 10))) {
+    throw StrategyError('MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10');
+  }
   if ((cid == 'candle_streak_up' || cid == 'candle_streak_down') && !const [2, 3, 4, 5, 6].contains(params['n'])) {
     throw StrategyError('candle streak length must be 2..6');
   }
@@ -216,7 +246,7 @@ String describe(Cond cond, [String lang = 'en']) {
 }
 
 const _expensive = {
-  'near_support': 3, 'near_resistance': 3, 'breakout_up': 3, 'breakdown': 3, 'pattern': 2, 'chart_pattern': 3, 'room_above': 3, 'room_below': 3, //
+  'near_support': 3, 'near_resistance': 3, 'breakout_up': 3, 'breakdown': 3, 'pattern': 2, 'chart_pattern': 3, 'room_above': 3, 'room_below': 3, 'alligator_down': 1, 'alligator_up': 1, 'macd_below': 1, 'macd_above': 1, //
   'trend_up': 2, 'trend_down': 2, 'trend_sideways': 2, 'market': 2,
 };
 

@@ -41,6 +41,10 @@ CONCEPT_MAP: dict[str, dict[str, list[dict]]] = {
     "three_black_crows": {"long": [], "short": [{"id": "chart_pattern", "name": "three_black_crows"}]},
     # "check for nearby resistance / support": the trade needs room — no level within 1 ATR in its way
     "resistance_check": {"long": [{"id": "room_above"}], "short": [{"id": "room_above"}]},
+    "alligator": {"long": [{"id": "alligator_up"}], "short": [{"id": "alligator_down"}]},
+    "momentum_bars": {"long": [{"id": "momentum_bars_up"}], "short": [{"id": "momentum_bars_down"}]},
+    "macd_signal": {"long": [{"id": "macd_above"}], "short": [{"id": "macd_below"}]},
+    "sideways": {"long": [{"id": "trend_sideways"}], "short": [{"id": "trend_sideways"}]},
     "support_check": {"long": [{"id": "room_below"}], "short": [{"id": "room_below"}]},
     "gap_retest": {"long": [{"id": "chart_pattern", "name": "gap_retest_bull"}],
                    "short": [{"id": "chart_pattern", "name": "gap_retest_bear"}]},  # every condition is already evaluated on a closed candle
@@ -72,6 +76,11 @@ def translate_rules(rules: list[dict], duration_sec: int = 120) -> dict:
             concepts = [c for c in concepts if c not in ("breakout", "trend")]
         if SOLDIER_CONCEPTS & set(concepts):  # the pattern includes the move before it
             concepts = [c for c in concepts if c not in ("uptrend", "downtrend")]
+        # a named indicator setting replaces the generic word: "momentum bars" → the Momentum indicator, not the
+        # price-change momentum; "signal line" → MACD below / above its signal line, not the one-candle cross
+        for specific, generic in (("momentum_bars", "momentum"), ("macd_signal", "macd")):
+            if specific in concepts:
+                concepts = [c for c in concepts if c != generic]
         for check, level in (("resistance_check", "resistance"), ("support_check", "support")):
             if check in concepts:  # "nearby resistance" is the check, not "trade at the resistance"
                 concepts = [c for c in concepts if c != level]

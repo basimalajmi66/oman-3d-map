@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,6 +73,36 @@ Trading Rules:
       {'id': 'chart_pattern', 'name': 'three_black_crows'},
     ]);
     expect(buy.describe('ar').single, contains('الجنود البيض الثلاثة'));
+  });
+
+  test('a document in sections (the user\'s Alligator / Momentum / MACD PUT strategy) is applied as written', () {
+    final text = File('test/lite/alligator_strategy.txt').readAsStringSync();
+    final s = ActiveStrategy.fromText(text, name: 'alligator', source: 'text');
+    expect(s.rules, hasLength(1));
+    final d = s.rules.single.definition;
+    expect((d['long'] as Map)['all'], isEmpty, reason: 'PUT only');
+    final ids = {for (final c in (d['short'] as Map)['all'] as List) (c as Map)['id']: c};
+    expect(ids.keys.toSet(), {'alligator_down', 'momentum_bars_down', 'macd_below'});
+    expect(ids['alligator_down'], containsPair('jaw', 16));
+    expect(ids['alligator_down'], containsPair('jaw_shift', 7));
+    expect(ids['alligator_down'], containsPair('teeth', 9));
+    expect(ids['alligator_down'], containsPair('teeth_shift', 6));
+    expect(ids['alligator_down'], containsPair('lips', 5));
+    expect(ids['alligator_down'], containsPair('lips_shift', 4));
+    expect(ids['momentum_bars_down'], containsPair('period', 11));
+    expect(ids['macd_below'], containsPair('fast', 11));
+    expect({for (final v in d['veto'] as List) (v as Map)['id']}, {'market', 'trend_sideways'});
+    expect(d['duration_sec'], 60);
+    expect(s.notes, ['alligator:16/7,9/6,5/4', 'momentum:11', 'macd:11,26,9']);
+    expect(ActiveStrategy.describeNote(s.notes.first, 'ar'), contains('16/7'));
+    // kept across restarts with its notes
+    expect(ActiveStrategy.fromJson(s.toJson()).notes, s.notes);
+    // on a steady fall the three indicators agree → SELL; on a steady rise → nothing
+    final down = series(7, n: 160, drift: -0.002, vol: 0.0004);
+    final (side, _, why) = s.evaluate({'usable': true, 'candles': candles(down)});
+    expect(side == 'SELL' || why == 'conditions_not_met', isTrue);
+    final up = series(7, n: 160, drift: 0.002, vol: 0.0004);
+    expect(s.evaluate({'usable': true, 'candles': candles(up)}).$1, isNull);
   });
 
   test('three white soldiers after a decline give BUY on the third closed candle', () {

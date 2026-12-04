@@ -21,6 +21,7 @@ from typing import Any, Callable
 import numpy as np
 
 from uata.analysis.patterns import detect_at  # noqa: F401  (documented dependency)
+from uata.strategy import custom_indicators as ci
 from uata.strategy.chart_patterns import CHART_PATTERNS
 from uata.strategy.features import FeatureSet
 
@@ -72,6 +73,8 @@ def _breakout(fs: FeatureSet, i: int, up: bool) -> bool:
     return False
 
 
+_ALLIGATOR = {"jaw": 13, "jaw_shift": 8, "teeth": 8, "teeth_shift": 5, "lips": 5, "lips_shift": 3}
+
 CATALOG: dict[str, dict[str, Any]] = {
     "rsi_below": {"params": {"value": 30}, "ar": "RSI أقل من {value}", "en": "RSI below {value}",
                   "fn": lambda fs, i, p: not _nan(fs.rsi[i]) and fs.rsi[i] < p["value"]},
@@ -117,6 +120,26 @@ CATALOG: dict[str, dict[str, Any]] = {
                    "fn": lambda fs, i, p: _room(fs, i, "resistance", p["atr"])},
     "room_below": {"params": {"atr": 1.0}, "ar": "لا دعم خلال {atr} ATR تحت السعر", "en": "no support within {atr} ATR below",
                    "fn": lambda fs, i, p: _room(fs, i, "support", p["atr"])},
+    "alligator_down": {"params": dict(_ALLIGATOR), "ar": "التمساح هابط ({jaw}/{jaw_shift}، {teeth}/{teeth_shift}، {lips}/{lips_shift})",
+                       "en": "Alligator down ({jaw}/{jaw_shift}, {teeth}/{teeth_shift}, {lips}/{lips_shift})",
+                       "fn": lambda fs, i, p: ci.alligator_dir(fs, i, p, True)},
+    "alligator_up": {"params": dict(_ALLIGATOR), "ar": "التمساح صاعد ({jaw}/{jaw_shift}، {teeth}/{teeth_shift}، {lips}/{lips_shift})",
+                     "en": "Alligator up ({jaw}/{jaw_shift}, {teeth}/{teeth_shift}, {lips}/{lips_shift})",
+                     "fn": lambda fs, i, p: ci.alligator_dir(fs, i, p, False)},
+    "momentum_bars_down": {"params": {"period": 11, "window": 5}, "ar": "أعمدة الزخم ({period}) حمراء وهابطة",
+                           "en": "Momentum ({period}) bars red and falling",
+                           "fn": lambda fs, i, p: ci.momentum_bars(fs, i, p, True)},
+    "momentum_bars_up": {"params": {"period": 11, "window": 5}, "ar": "أعمدة الزخم ({period}) خضراء وصاعدة",
+                         "en": "Momentum ({period}) bars green and rising",
+                         "fn": lambda fs, i, p: ci.momentum_bars(fs, i, p, False)},
+    "macd_below": {"params": {"fast": 12, "slow": 26, "signal": 9, "within": 3},
+                   "ar": "خط MACD ({fast},{slow},{signal}) قطع خط الإشارة للأسفل وبقي تحته",
+                   "en": "MACD ({fast},{slow},{signal}) crossed below its signal line and stays below",
+                   "fn": lambda fs, i, p: ci.macd_side(fs, i, p, True)},
+    "macd_above": {"params": {"fast": 12, "slow": 26, "signal": 9, "within": 3},
+                   "ar": "خط MACD ({fast},{slow},{signal}) قطع خط الإشارة للأعلى وبقي فوقه",
+                   "en": "MACD ({fast},{slow},{signal}) crossed above its signal line and stays above",
+                   "fn": lambda fs, i, p: ci.macd_side(fs, i, p, False)},
     "market": {"params": {"condition": "trending"}, "ar": "سوق {condition}", "en": "market {condition}",
                "fn": lambda fs, i, p: fs.market_condition(i) == p["condition"]},
     "bullish_candle": {"params": {}, "ar": "شمعة صاعدة", "en": "bullish candle", "fn": lambda fs, i, p: fs.c[i] > fs.o[i]},
@@ -184,6 +207,18 @@ def validate(cond: dict) -> dict:
     if cid in ("ema_cross_up", "ema_cross_down") and not (
             params["fast"] in EMA_PERIODS and params["slow"] in EMA_PERIODS and params["fast"] < params["slow"]):
         raise ValueError("EMA cross needs fast < slow, both in 5, 9, 13, 21, 50, 200")
+    if cid in ("alligator_down", "alligator_up"):
+        if not all(isinstance(params[k], int) and 1 <= params[k] <= 300 for k in ("jaw", "teeth", "lips")) or \
+                not all(isinstance(params[k], int) and 0 <= params[k] <= 100 for k in ("jaw_shift", "teeth_shift", "lips_shift")):
+            raise ValueError("Alligator periods must be 1..300 and shifts 0..100")
+    if cid in ("momentum_bars_down", "momentum_bars_up") and not (
+            isinstance(params["period"], int) and 1 <= params["period"] <= 200 and isinstance(params["window"], int)
+            and 1 <= params["window"] <= 20):
+        raise ValueError("Momentum period must be 1..200 and window 1..20")
+    if cid in ("macd_below", "macd_above") and not (
+            all(isinstance(params[k], int) for k in ("fast", "slow", "signal", "within"))
+            and 1 <= params["fast"] < params["slow"] <= 300 and 1 <= params["signal"] <= 100 and 1 <= params["within"] <= 10):
+        raise ValueError("MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10")
     if cid in ("candle_streak_up", "candle_streak_down") and params["n"] not in (2, 3, 4, 5, 6):
         raise ValueError("candle streak length must be 2..6")
     return {"id": cid, **params}
@@ -213,6 +248,7 @@ def describe(cond: dict, lang: str = "en") -> str:
 
 
 EXPENSIVE = {"near_support": 3, "near_resistance": 3, "breakout_up": 3, "breakdown": 3, "pattern": 2, "chart_pattern": 3, "room_above": 3, "room_below": 3,
+             "alligator_down": 1, "alligator_up": 1, "macd_below": 1, "macd_above": 1,
              "trend_up": 2, "trend_down": 2, "trend_sideways": 2, "market": 2}
 
 

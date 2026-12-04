@@ -33,6 +33,12 @@ final params = <String, List<Map<String, dynamic>>>{
   'pattern': [
     for (final p in cd.patternNames) {'name': p}
   ],
+  'alligator_down': [{}, {'jaw': 16, 'jaw_shift': 7, 'teeth': 9, 'teeth_shift': 6, 'lips': 5, 'lips_shift': 4}],
+  'alligator_up': [{}, {'jaw': 16, 'jaw_shift': 7, 'teeth': 9, 'teeth_shift': 6, 'lips': 5, 'lips_shift': 4}],
+  'momentum_bars_down': [{}, {'period': 5, 'window': 3}],
+  'momentum_bars_up': [{}, {'period': 5, 'window': 3}],
+  'macd_below': [{}, {'fast': 11}],
+  'macd_above': [{}, {'fast': 11}],
   'chart_pattern': [
     for (final p in chartPatternNames) {'name': p}
   ],
@@ -224,6 +230,11 @@ void main() {
           {'text': 'soldiers after a downtrend, room above', 'actions': ['act_buy'],
             'conditions': ['downtrend', 'resistance', 'resistance_check', 'three_white_soldiers']},
           {'text': 'crows, nearby support check', 'actions': ['act_sell'], 'conditions': ['support', 'support_check', 'three_black_crows', 'uptrend']},
+          {'text': 'alligator, momentum bars red, macd under the signal line', 'actions': ['act_sell'],
+            'conditions': ['alligator', 'macd', 'macd_signal', 'momentum', 'momentum_bars']},
+          {'text': 'alligator up, green bars, above the signal line', 'actions': ['act_buy'],
+            'conditions': ['alligator', 'macd_signal', 'momentum_bars']},
+          {'text': 'avoid sideways markets', 'actions': ['act_avoid'], 'conditions': ['sideways']},
         ],
         60
       ],
