@@ -125,6 +125,9 @@ class ActiveStrategy {
       i = j - 1;
     }
     if (blocks.isEmpty) return null;
+    // a title such as "PUT STRATEGY – 15 SECOND CANDLES" is not the entry section when one is named as such
+    final entry = RegExp(r'ENTRY|CONDITION|SETUP|دخول|شروط', caseSensitive: false);
+    if (blocks.any((b) => entry.hasMatch(b.$1))) blocks.retainWhere((b) => entry.hasMatch(b.$1));
     // filters: "Avoid trading during extreme volatility", "Avoid sideways markets"
     final vetoes = <Map<String, dynamic>>[];
     for (final l in lines) {
@@ -170,11 +173,15 @@ class ActiveStrategy {
   /// The numbers written after "Period" near an indicator's name, e.g. "INDICATOR 1: ALLIGATOR" … "- Period settings:
   /// 167, 9, 6, 5, 4". Returns the parameters per condition id, and a note per reading.
   static Map<String, Map<String, dynamic>> _indicatorSettings(List<String> lines, List<String> notes) {
+    const names = ['alligator', 'momentum', 'macd'];
+    int named(String l) => names.where(l.toLowerCase().contains).length;
     List<int>? numbersNear(String name) {
       for (var i = 0; i < lines.length; i++) {
-        if (!lines[i].toLowerCase().contains(name)) continue;
+        // the line must name this indicator alone (not a title "ALLIGATOR + MOMENTUM + MACD")
+        if (!lines[i].toLowerCase().contains(name) || named(lines[i]) > 1) continue;
         for (var j = i; j < lines.length && j <= i + 6; j++) {
           final l = lines[j];
+          if (j > i && named(l) > 0 && !l.toLowerCase().contains(name)) break; // another indicator's settings
           final k = RegExp(r'period|فتر', caseSensitive: false).firstMatch(l);
           if (k == null) continue;
           var tail = l.substring(k.end);

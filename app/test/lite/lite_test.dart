@@ -105,6 +105,37 @@ Trading Rules:
     expect(s.evaluate({'usable': true, 'candles': candles(up)}).$1, isNull);
   });
 
+  test('a title naming the indicators or PUT is neither an entry rule nor a source of settings', () {
+    const text = '''ALLIGATOR + MOMENTUM + MACD PUT STRATEGY – 15 SECOND CANDLES, 60 SECOND TRADE
+
+INDICATOR 1: ALLIGATOR
+- Period settings: 167, 9, 6, 5, 4
+
+INDICATOR 2: MOMENTUM
+- Period: 11
+
+INDICATOR 3: MACD
+- Period: 11
+
+PUT ENTRY CONDITIONS
+
+CONDITION 1 – ALLIGATOR
+- The three Alligator lines align downward and all move down.
+
+CONDITION 2 – MOMENTUM
+- The majority of the indicator bars are RED and moving down.
+
+CONDITION 3 – MACD
+- The Blue line crosses below the Red signal line and stays below it.
+''';
+    final s = ActiveStrategy.fromText(text, name: 'short', source: 'text');
+    expect(s.rules, hasLength(1));
+    expect(s.rules.single.text, 'PUT ENTRY CONDITIONS');
+    expect(s.notes, ['alligator:16/7,9/6,5/4', 'momentum:11', 'macd:11,26,9']);
+    final ids = {for (final c in (s.rules.single.definition['short'] as Map)['all'] as List) (c as Map)['id']: c};
+    expect(ids['macd_below'], containsPair('fast', 11));
+  });
+
   test('three white soldiers after a decline give BUY on the third closed candle', () {
     // 60 quiet candles, a decline, then 3 strong bullish candles with small upper wicks, each closing higher
     final c = <Map<String, dynamic>>[];
