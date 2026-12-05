@@ -73,6 +73,8 @@ def _breakout(fs: FeatureSet, i: int, up: bool) -> bool:
     return False
 
 
+_MA = {"ma": "ema", "period": 20}
+_SAR = {"step": 0.02, "max": 0.2}
 _ALLIGATOR = {"jaw": 13, "jaw_shift": 8, "teeth": 8, "teeth_shift": 5, "lips": 5, "lips_shift": 3}
 
 CATALOG: dict[str, dict[str, Any]] = {
@@ -140,6 +142,40 @@ CATALOG: dict[str, dict[str, Any]] = {
                    "ar": "خط MACD ({fast},{slow},{signal}) قطع خط الإشارة للأعلى وبقي فوقه",
                    "en": "MACD ({fast},{slow},{signal}) crossed above its signal line and stays above",
                    "fn": lambda fs, i, p: ci.macd_side(fs, i, p, False)},
+    "ma_retest_up": {"params": {**_MA, "slope": 3, "flip": 3, "within": 10, **_SAR},
+                     "ar": "اختراق {ma} {period} للأعلى ثم أول عودة تلمسه وشمعة خضراء (SAR تحت الشموع)",
+                     "en": "{ma} {period} breakout up, first retest touch, then a green candle (SAR below)",
+                     "fn": lambda fs, i, p: ci.ma_retest(fs, i, p, True)},
+    "ma_retest_down": {"params": {**_MA, "slope": 3, "flip": 3, "within": 10, **_SAR},
+                       "ar": "اختراق {ma} {period} للأسفل ثم أول عودة تلمسه وشمعة حمراء (SAR فوق الشموع)",
+                       "en": "{ma} {period} breakout down, first retest touch, then a red candle (SAR above)",
+                       "fn": lambda fs, i, p: ci.ma_retest(fs, i, p, False)},
+    "ma_pullback_up": {"params": {**_MA, "slope": 3, "trend": 5, "pull": 3, **_SAR},
+                       "ar": "تصحيح 1-{pull} شموع حمراء فوق {ma} {period} الصاعد ثم شمعة خضراء (SAR تحت الشموع)",
+                       "en": "1-{pull} red candles pull back above a rising {ma} {period}, then a green candle (SAR below)",
+                       "fn": lambda fs, i, p: ci.ma_pullback(fs, i, p, True)},
+    "ma_pullback_down": {"params": {**_MA, "slope": 3, "trend": 5, "pull": 3, **_SAR},
+                         "ar": "تصحيح 1-{pull} شموع خضراء تحت {ma} {period} الهابط ثم شمعة حمراء (SAR فوق الشموع)",
+                         "en": "1-{pull} green candles pull back below a falling {ma} {period}, then a red candle (SAR above)",
+                         "fn": lambda fs, i, p: ci.ma_pullback(fs, i, p, False)},
+    "fractal_break_up": {"params": {}, "ar": "أغلق السعر فوق آخر فراكتل علوي", "en": "closed above the last high fractal",
+                         "fn": lambda fs, i, p: ci.fractal_break(fs, i, True)},
+    "fractal_break_down": {"params": {}, "ar": "أغلق السعر تحت آخر فراكتل سفلي", "en": "closed below the last low fractal",
+                           "fn": lambda fs, i, p: ci.fractal_break(fs, i, False)},
+    "fractal_room_above": {"params": {"atr": 0.5}, "ar": "لا فراكتل علوي خلال {atr} ATR فوق السعر",
+                           "en": "no high fractal within {atr} ATR above", "fn": lambda fs, i, p: ci.fractal_room(fs, i, p, True)},
+    "fractal_room_below": {"params": {"atr": 0.5}, "ar": "لا فراكتل سفلي خلال {atr} ATR تحت السعر",
+                           "en": "no low fractal within {atr} ATR below", "fn": lambda fs, i, p: ci.fractal_room(fs, i, p, False)},
+    "ma_flat": {"params": {**_MA, "slope": 3, "atr": 0.1, "window": 10, "crosses": 3},
+                "ar": "{ma} {period} مسطح أو قطعته الشموع {crosses} مرات في آخر {window}",
+                "en": "{ma} {period} flat or crossed {crosses} times in the last {window} candles",
+                "fn": lambda fs, i, p: ci.ma_flat(fs, i, p)},
+    "sar_choppy": {"params": {"window": 10, "flips": 2, **_SAR}, "ar": "SAR انقلب {flips} مرات أو أكثر في آخر {window} شموع",
+                   "en": "SAR flipped {flips}+ times in the last {window} candles", "fn": lambda fs, i, p: ci.sar_choppy(fs, i, p)},
+    "big_candle": {"params": {"mult": 2.0, "lookback": 10}, "ar": "شمعة ضخمة (أكبر من {mult}× متوسط الأجسام)",
+                   "en": "huge candle (body over {mult}x the average)", "fn": lambda fs, i, p: ci.big_candle(fs, i, p)},
+    "ma_far": {"params": {**_MA, "atr": 1.5}, "ar": "السعر بعيد أكثر من {atr} ATR عن {ma} {period}",
+               "en": "price more than {atr} ATR away from {ma} {period}", "fn": lambda fs, i, p: ci.ma_far(fs, i, p)},
     "market": {"params": {"condition": "trending"}, "ar": "سوق {condition}", "en": "market {condition}",
                "fn": lambda fs, i, p: fs.market_condition(i) == p["condition"]},
     "bullish_candle": {"params": {}, "ar": "شمعة صاعدة", "en": "bullish candle", "fn": lambda fs, i, p: fs.c[i] > fs.o[i]},
@@ -219,9 +255,36 @@ def validate(cond: dict) -> dict:
             all(isinstance(params[k], int) for k in ("fast", "slow", "signal", "within"))
             and 1 <= params["fast"] < params["slow"] <= 300 and 1 <= params["signal"] <= 100 and 1 <= params["within"] <= 10):
         raise ValueError("MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10")
+    _check_ma_sar(cid, params)
     if cid in ("candle_streak_up", "candle_streak_down") and params["n"] not in (2, 3, 4, 5, 6):
         raise ValueError("candle streak length must be 2..6")
     return {"id": cid, **params}
+
+
+_RANGES = {"period": (1, 300), "slope": (1, 20), "flip": (0, 10), "within": (1, 30), "trend": (1, 30), "pull": (1, 5),
+           "window": (2, 50), "crosses": (1, 50), "flips": (1, 50), "lookback": (2, 50)}
+_MA_SAR_IDS = {"ma_retest_up", "ma_retest_down", "ma_pullback_up", "ma_pullback_down", "fractal_room_above",
+               "fractal_room_below", "ma_flat", "sar_choppy", "big_candle", "ma_far"}
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _check_ma_sar(cid: str, params: dict) -> None:
+    if cid not in _MA_SAR_IDS:
+        return
+    if "ma" in params and params["ma"] not in ("ema", "sma"):
+        raise ValueError("moving average type must be ema or sma")
+    for k, (lo, hi) in _RANGES.items():
+        if k in params and not (isinstance(params[k], int) and not isinstance(params[k], bool) and lo <= params[k] <= hi):
+            raise ValueError(f"{k} must be a whole number {lo}..{hi}")
+    if "step" in params and not (_num(params["step"]) and _num(params["max"]) and 0.001 <= params["step"] <= params["max"] <= 1):
+        raise ValueError("SAR needs 0.001 <= step <= max <= 1")
+    if "atr" in params and not (_num(params["atr"]) and 0 <= params["atr"] <= 10):
+        raise ValueError("atr must be 0..10")
+    if "mult" in params and not (_num(params["mult"]) and 1 <= params["mult"] <= 10):
+        raise ValueError("mult must be 1..10")
 
 
 def validate_definition(d: dict) -> dict:
@@ -248,7 +311,8 @@ def describe(cond: dict, lang: str = "en") -> str:
 
 
 EXPENSIVE = {"near_support": 3, "near_resistance": 3, "breakout_up": 3, "breakdown": 3, "pattern": 2, "chart_pattern": 3, "room_above": 3, "room_below": 3,
-             "alligator_down": 1, "alligator_up": 1, "macd_below": 1, "macd_above": 1,
+             "alligator_down": 1, "alligator_up": 1, "ma_retest_up": 1, "ma_retest_down": 1, "ma_pullback_up": 1,
+             "ma_pullback_down": 1, "fractal_room_above": 1, "fractal_room_below": 1, "macd_below": 1, "macd_above": 1,
              "trend_up": 2, "trend_down": 2, "trend_sideways": 2, "market": 2}
 
 

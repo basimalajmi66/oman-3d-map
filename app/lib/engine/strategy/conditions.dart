@@ -58,6 +58,8 @@ bool _streak(FeatureSet fs, int i, int n, bool up) {
 
 const emaPeriods = [5, 9, 13, 21, 50, 200];
 
+const _ma = {'ma': 'ema', 'period': 20};
+const _sar = {'step': 0.02, 'max': 0.2};
 const _alligator = {'jaw': 13, 'jaw_shift': 8, 'teeth': 8, 'teeth_shift': 5, 'lips': 5, 'lips_shift': 3};
 
 bool _ints(Map p, List<String> keys, int lo, int hi) => keys.every((k) => p[k] is int && (p[k] as int) >= lo && (p[k] as int) <= hi);
@@ -107,6 +109,32 @@ final Map<String, CondSpec> catalog = {
       (fs, i, p) => _room(fs, i, 'resistance', _n(p['atr']))),
   'room_below': CondSpec({'atr': 1.0}, 'لا دعم خلال {atr} ATR تحت السعر', 'no support within {atr} ATR below',
       (fs, i, p) => _room(fs, i, 'support', _n(p['atr']))),
+  'ma_retest_up': CondSpec({..._ma, 'slope': 3, 'flip': 3, 'within': 10, ..._sar},
+      'اختراق {ma} {period} للأعلى ثم أول عودة تلمسه وشمعة خضراء (SAR تحت الشموع)',
+      '{ma} {period} breakout up, first retest touch, then a green candle (SAR below)', (fs, i, p) => ci.maRetest(fs, i, p, true)),
+  'ma_retest_down': CondSpec({..._ma, 'slope': 3, 'flip': 3, 'within': 10, ..._sar},
+      'اختراق {ma} {period} للأسفل ثم أول عودة تلمسه وشمعة حمراء (SAR فوق الشموع)',
+      '{ma} {period} breakout down, first retest touch, then a red candle (SAR above)', (fs, i, p) => ci.maRetest(fs, i, p, false)),
+  'ma_pullback_up': CondSpec({..._ma, 'slope': 3, 'trend': 5, 'pull': 3, ..._sar},
+      'تصحيح 1-{pull} شموع حمراء فوق {ma} {period} الصاعد ثم شمعة خضراء (SAR تحت الشموع)',
+      '1-{pull} red candles pull back above a rising {ma} {period}, then a green candle (SAR below)', (fs, i, p) => ci.maPullback(fs, i, p, true)),
+  'ma_pullback_down': CondSpec({..._ma, 'slope': 3, 'trend': 5, 'pull': 3, ..._sar},
+      'تصحيح 1-{pull} شموع خضراء تحت {ma} {period} الهابط ثم شمعة حمراء (SAR فوق الشموع)',
+      '1-{pull} green candles pull back below a falling {ma} {period}, then a red candle (SAR above)', (fs, i, p) => ci.maPullback(fs, i, p, false)),
+  'fractal_break_up': CondSpec({}, 'أغلق السعر فوق آخر فراكتل علوي', 'closed above the last high fractal', (fs, i, p) => ci.fractalBreak(fs, i, true)),
+  'fractal_break_down': CondSpec({}, 'أغلق السعر تحت آخر فراكتل سفلي', 'closed below the last low fractal', (fs, i, p) => ci.fractalBreak(fs, i, false)),
+  'fractal_room_above': CondSpec({'atr': 0.5}, 'لا فراكتل علوي خلال {atr} ATR فوق السعر', 'no high fractal within {atr} ATR above',
+      (fs, i, p) => ci.fractalRoom(fs, i, p, true)),
+  'fractal_room_below': CondSpec({'atr': 0.5}, 'لا فراكتل سفلي خلال {atr} ATR تحت السعر', 'no low fractal within {atr} ATR below',
+      (fs, i, p) => ci.fractalRoom(fs, i, p, false)),
+  'ma_flat': CondSpec({..._ma, 'slope': 3, 'atr': 0.1, 'window': 10, 'crosses': 3}, '{ma} {period} مسطح أو قطعته الشموع {crosses} مرات في آخر {window}',
+      '{ma} {period} flat or crossed {crosses} times in the last {window} candles', (fs, i, p) => ci.maFlat(fs, i, p)),
+  'sar_choppy': CondSpec({'window': 10, 'flips': 2, ..._sar}, 'SAR انقلب {flips} مرات أو أكثر في آخر {window} شموع',
+      'SAR flipped {flips}+ times in the last {window} candles', (fs, i, p) => ci.sarChoppy(fs, i, p)),
+  'big_candle': CondSpec({'mult': 2.0, 'lookback': 10}, 'شمعة ضخمة (أكبر من {mult}× متوسط الأجسام)', 'huge candle (body over {mult}x the average)',
+      (fs, i, p) => ci.bigCandle(fs, i, p)),
+  'ma_far': CondSpec({..._ma, 'atr': 1.5}, 'السعر بعيد أكثر من {atr} ATR عن {ma} {period}', 'price more than {atr} ATR away from {ma} {period}',
+      (fs, i, p) => ci.maFar(fs, i, p)),
   'alligator_down': CondSpec({..._alligator}, 'التمساح هابط ({jaw}/{jaw_shift}، {teeth}/{teeth_shift}، {lips}/{lips_shift})',
       'Alligator down ({jaw}/{jaw_shift}, {teeth}/{teeth_shift}, {lips}/{lips_shift})', (fs, i, p) => ci.alligatorDir(fs, i, p, true)),
   'alligator_up': CondSpec({..._alligator}, 'التمساح صاعد ({jaw}/{jaw_shift}، {teeth}/{teeth_shift}، {lips}/{lips_shift})',
@@ -200,6 +228,7 @@ Cond validate(Map cond) {
           _ints(params, const ['signal'], 1, 100) && _ints(params, const ['within'], 1, 10))) {
     throw StrategyError('MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10');
   }
+  _checkMaSar(cid, params);
   if ((cid == 'candle_streak_up' || cid == 'candle_streak_down') && !const [2, 3, 4, 5, 6].contains(params['n'])) {
     throw StrategyError('candle streak length must be 2..6');
   }
@@ -245,8 +274,41 @@ String describe(Cond cond, [String lang = 'en']) {
   return tpl;
 }
 
+const _ranges = {
+  'period': (1, 300), 'slope': (1, 20), 'flip': (0, 10), 'within': (1, 30), 'trend': (1, 30), 'pull': (1, 5), //
+  'window': (2, 50), 'crosses': (1, 50), 'flips': (1, 50), 'lookback': (2, 50),
+};
+const _maSarIds = {
+  'ma_retest_up', 'ma_retest_down', 'ma_pullback_up', 'ma_pullback_down', 'fractal_room_above', 'fractal_room_below', //
+  'ma_flat', 'sar_choppy', 'big_candle', 'ma_far',
+};
+
+void _checkMaSar(String cid, Map<String, dynamic> params) {
+  if (!_maSarIds.contains(cid)) return;
+  if (params.containsKey('ma') && !const ['ema', 'sma'].contains(params['ma'])) {
+    throw StrategyError('moving average type must be ema or sma');
+  }
+  for (final e in _ranges.entries) {
+    final v = params[e.key];
+    if (params.containsKey(e.key) && !(v is int && v >= e.value.$1 && v <= e.value.$2)) {
+      throw StrategyError('${e.key} must be a whole number ${e.value.$1}..${e.value.$2}');
+    }
+  }
+  if (params.containsKey('step') &&
+      !(params['step'] is num && params['max'] is num && _n(params['step']) >= 0.001 && _n(params['step']) <= _n(params['max']) && _n(params['max']) <= 1)) {
+    throw StrategyError('SAR needs 0.001 <= step <= max <= 1');
+  }
+  if (params.containsKey('atr') && !(params['atr'] is num && _n(params['atr']) >= 0 && _n(params['atr']) <= 10)) {
+    throw StrategyError('atr must be 0..10');
+  }
+  if (params.containsKey('mult') && !(params['mult'] is num && _n(params['mult']) >= 1 && _n(params['mult']) <= 10)) {
+    throw StrategyError('mult must be 1..10');
+  }
+}
+
 const _expensive = {
-  'near_support': 3, 'near_resistance': 3, 'breakout_up': 3, 'breakdown': 3, 'pattern': 2, 'chart_pattern': 3, 'room_above': 3, 'room_below': 3, 'alligator_down': 1, 'alligator_up': 1, 'macd_below': 1, 'macd_above': 1, //
+  'near_support': 3, 'near_resistance': 3, 'breakout_up': 3, 'breakdown': 3, 'pattern': 2, 'chart_pattern': 3, 'room_above': 3, 'room_below': 3, 'alligator_down': 1, 'alligator_up': 1, 'ma_retest_up': 1, 'ma_retest_down': 1, 'ma_pullback_up': 1, 'ma_pullback_down': 1, //
+  'fractal_room_above': 1, 'fractal_room_below': 1, 'macd_below': 1, 'macd_above': 1, //
   'trend_up': 2, 'trend_down': 2, 'trend_sideways': 2, 'market': 2,
 };
 

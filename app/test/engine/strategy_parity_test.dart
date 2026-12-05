@@ -39,6 +39,18 @@ final params = <String, List<Map<String, dynamic>>>{
   'momentum_bars_up': [{}, {'period': 5, 'window': 3}],
   'macd_below': [{}, {'fast': 11}],
   'macd_above': [{}, {'fast': 11}],
+  'ma_retest_up': [{}, {'ma': 'sma', 'period': 14, 'within': 15, 'flip': 5}, {'step': 0.03, 'max': 0.3}],
+  'ma_retest_down': [{}, {'ma': 'sma', 'period': 14, 'within': 15, 'flip': 5}],
+  'ma_pullback_up': [{}, {'ma': 'sma', 'period': 10, 'trend': 3, 'pull': 2}],
+  'ma_pullback_down': [{}, {'ma': 'sma', 'period': 10, 'trend': 3}],
+  'fractal_break_up': [{}],
+  'fractal_break_down': [{}],
+  'fractal_room_above': [{}, {'atr': 1.0}],
+  'fractal_room_below': [{}, {'atr': 1.0}],
+  'ma_flat': [{}, {'ma': 'sma', 'period': 30, 'atr': 0.2, 'crosses': 2}],
+  'sar_choppy': [{}, {'flips': 3, 'window': 20}],
+  'big_candle': [{}, {'mult': 1.5, 'lookback': 5}],
+  'ma_far': [{}, {'atr': 0.8, 'period': 50}],
   'chart_pattern': [
     for (final p in chartPatternNames) {'name': p}
   ],

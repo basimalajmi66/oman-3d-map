@@ -1,0 +1,98 @@
+MA + PARABOLIC SAR + FRACTALS – 30 SECOND CANDLES, 2 MINUTE TRADE
+
+INDICATOR 1: MOVING AVERAGE (WHITE LINE)
+- Type: EMA
+- Period: 20
+
+INDICATOR 2: PARABOLIC SAR (YELLOW DOTS)
+- Step: 0.02
+- Maximum: 0.2
+
+INDICATOR 3: FRACTALS (ARROWS)
+- Period: 2 candles on each side
+
+---
+
+CALL ENTRY CONDITIONS – SETUP 1 BREAKOUT
+
+CONDITION 1 – BREAKOUT
+- A green candle closes with its body above the moving average.
+- The Parabolic SAR dots flip below the candles within 3 candles of the breakout.
+- The moving average slopes up (higher than 3 candles ago).
+
+CONDITION 2 – RETEST
+- Within 10 candles after the breakout, the price comes back down and its low touches the moving average.
+- The candle closes above the moving average.
+
+CONDITION 3 – ENTRY
+- A green candle closes after the touch. Signal CALL for the next candle.
+
+---
+
+PUT ENTRY CONDITIONS – SETUP 1 BREAKOUT
+
+CONDITION 1 – BREAKOUT
+- A red candle closes with its body below the moving average.
+- The Parabolic SAR dots flip above the candles within 3 candles of the breakout.
+- The moving average slopes down (lower than 3 candles ago).
+
+CONDITION 2 – RETEST
+- Within 10 candles after the breakout, the price comes back up and its high touches the moving average.
+- The candle closes below the moving average.
+
+CONDITION 3 – ENTRY
+- A red candle closes after the touch. Signal PUT for the next candle.
+
+---
+
+CALL ENTRY CONDITIONS – SETUP 2 PULLBACK
+
+CONDITION 1 – TREND
+- The last 5 candles closed above the moving average.
+- The moving average slopes up.
+- The Parabolic SAR dots are below the candles.
+
+CONDITION 2 – PULLBACK
+- 1 to 3 red candles move down toward the moving average.
+
+CONDITION 3 – ENTRY
+- A green candle closes after the pullback. Signal CALL for the next candle.
+
+---
+
+PUT ENTRY CONDITIONS – SETUP 2 PULLBACK
+
+CONDITION 1 – TREND
+- The last 5 candles closed below the moving average.
+- The moving average slopes down.
+- The Parabolic SAR dots are above the candles.
+
+CONDITION 2 – PULLBACK
+- 1 to 3 green candles move up toward the moving average.
+
+CONDITION 3 – ENTRY
+- A red candle closes after the pullback. Signal PUT for the next candle.
+
+---
+
+EXTRA CONFIRMATION (OPTIONAL)
+- CALL: the price has closed above the most recent high fractal.
+- PUT: the price has closed below the most recent low fractal.
+- Strongest signal: the first pullback after a breakout that touches the moving average and bounces.
+
+---
+
+DO NOT ENTER
+- Avoid trading when the moving average is flat (slope below 0.1 ATR) or candles crossed it 3 times in the last 10 candles.
+- Avoid trading when the Parabolic SAR flipped 2 or more times in the last 10 candles.
+- Avoid trading right after a huge candle (body larger than 2 times the average body).
+- Avoid trading when the price is more than 1.5 ATR away from the moving average.
+- Avoid trading when the price is within 0.5 ATR of an opposite fractal (a high for CALL, a low for PUT).
+- Avoid trading when the Parabolic SAR does not agree with the trade direction.
+
+---
+
+CANCEL THE SETUP (WHILE WAITING FOR THE RETEST)
+- A candle body closes on the other side of the moving average.
+- The Parabolic SAR flips against the trade direction.
+- The price closes beyond the most recent opposite fractal.

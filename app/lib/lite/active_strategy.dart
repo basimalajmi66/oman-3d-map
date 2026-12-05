@@ -133,6 +133,11 @@ class ActiveStrategy {
     for (final l in lines) {
       final p = _point(l);
       if (!_avoidLine.hasMatch(p)) continue;
+      final own = _maSarFilter(p);
+      if (own != null) {
+        if (own['id'] != 'fractal_room') vetoes.add(own);
+        continue;
+      }
       final c = tn.concepts(p)..removeWhere((k) => k.startsWith('act_'));
       if (c.isEmpty || !c.every(const {'volatility', 'sideways'}.contains)) continue;
       vetoes.addAll((translateRules([{'text': p, 'actions': ['act_avoid'], 'conditions': c.toList()}])['veto'] as List)
@@ -140,16 +145,49 @@ class ActiveStrategy {
     }
     final notes = <String>[];
     final params = _indicatorSettings(lines, notes);
+    for (var k = 0; k < vetoes.length; k++) {
+      final v = vetoes[k];
+      if (v['id'] == 'ma_flat' || v['id'] == 'ma_far') vetoes[k] = {...v, ...?params['ma']};
+      if (v['id'] == 'sar_choppy') vetoes[k] = {...v, ...?params['sar']};
+    }
+    // "price within 0.5 ATR of an opposite fractal" (an entry check, it depends on the side)
+    Map<String, dynamic>? room;
+    for (final l in lines) {
+      final f = _avoidLine.hasMatch(_point(l)) ? _maSarFilter(_point(l)) : null;
+      if (f != null && f['id'] == 'fractal_room') room = f;
+    }
+    // "EXTRA CONFIRMATION": the fractal close is required unless the heading says OPTIONAL
+    var fractalConfirm = false;
+    for (var i = 0; i < lines.length; i++) {
+      if (!RegExp(r'CONFIRMATION', caseSensitive: false).hasMatch(lines[i]) || !_upperHeading(lines[i])) continue;
+      final sec = [for (var j = i + 1; j < lines.length && j <= i + 8 && !lines[j].trim().startsWith('---'); j++) lines[j]].join(' ');
+      if (!sec.toLowerCase().contains('fractal')) continue;
+      final optional = RegExp(r'OPTIONAL|اختياري', caseSensitive: false).hasMatch(lines[i]);
+      fractalConfirm = !optional;
+      notes.add(optional ? 'fractal:optional' : 'fractal:required');
+    }
     for (final (heading, buy, body) in blocks) {
       final kept = [for (final b in body) if (!_avoidLine.hasMatch(_point(b))) b];
-      final c = tn.concepts([heading, ...kept].join('\n'))..removeWhere((k) => k.startsWith('act_'));
-      final d = translateRules([
-        {'text': heading, 'actions': [buy ? 'act_buy' : 'act_sell'], 'conditions': c.toList()}
-      ]);
       final side = buy ? 'long' : 'short';
-      final conds = [
-        for (final x in (d[side] as Map)['all'] as List) {...(x as Map).cast<String, dynamic>(), ...?params[x['id']]},
-      ];
+      final setup = _maSarSetup(heading, kept, buy, params);
+      final Map<String, dynamic> d;
+      final List<Map<String, dynamic>> conds;
+      if (setup != null) {
+        d = {'veto': const []};
+        conds = [
+          ...setup,
+          if (room != null) {'id': buy ? 'fractal_room_above' : 'fractal_room_below', 'atr': room['atr']},
+          if (fractalConfirm) {'id': buy ? 'fractal_break_up' : 'fractal_break_down'},
+        ];
+      } else {
+        final c = tn.concepts([heading, ...kept].join('\n'))..removeWhere((k) => k.startsWith('act_'));
+        d = translateRules([
+          {'text': heading, 'actions': [buy ? 'act_buy' : 'act_sell'], 'conditions': c.toList()}
+        ]);
+        conds = [
+          for (final x in (d[side] as Map)['all'] as List) {...(x as Map).cast<String, dynamic>(), ...?params[x['id']]},
+        ];
+      }
       if (conds.isEmpty) {
         untestable.add(heading);
         continue;
@@ -173,21 +211,21 @@ class ActiveStrategy {
   /// The numbers written after "Period" near an indicator's name, e.g. "INDICATOR 1: ALLIGATOR" … "- Period settings:
   /// 167, 9, 6, 5, 4". Returns the parameters per condition id, and a note per reading.
   static Map<String, Map<String, dynamic>> _indicatorSettings(List<String> lines, List<String> notes) {
-    const names = ['alligator', 'momentum', 'macd'];
+    const names = ['alligator', 'momentum', 'macd', 'moving average', 'parabolic sar', 'fractal'];
     int named(String l) => names.where(l.toLowerCase().contains).length;
-    List<int>? numbersNear(String name) {
+    List<num>? numbersNear(String name, [String key = r'period|فتر']) {
       for (var i = 0; i < lines.length; i++) {
         // the line must name this indicator alone (not a title "ALLIGATOR + MOMENTUM + MACD")
         if (!lines[i].toLowerCase().contains(name) || named(lines[i]) > 1) continue;
         for (var j = i; j < lines.length && j <= i + 6; j++) {
           final l = lines[j];
           if (j > i && named(l) > 0 && !l.toLowerCase().contains(name)) break; // another indicator's settings
-          final k = RegExp(r'period|فتر', caseSensitive: false).firstMatch(l);
+          final k = RegExp(key, caseSensitive: false).firstMatch(l);
           if (k == null) continue;
           var tail = l.substring(k.end);
           final colon = tail.lastIndexOf(RegExp('[:：]'));
           if (colon >= 0) tail = tail.substring(colon + 1);
-          final n = [for (final m in RegExp(r'\d+').allMatches(tail)) int.parse(m[0]!)];
+          final n = [for (final m in RegExp(r'\d+(\.\d+)?').allMatches(tail)) num.parse(m[0]!)];
           if (n.isNotEmpty) return n;
         }
       }
@@ -195,7 +233,8 @@ class ActiveStrategy {
     }
 
     final out = <String, Map<String, dynamic>>{};
-    final a = numbersNear('alligator');
+    final a0 = numbersNear('alligator');
+    final a = a0 != null && a0.every((v) => v is int) ? a0.cast<int>() : null;
     List<int>? al;
     if (a != null && a.length == 5 && a.first >= 100 && a.first <= 999) {
       al = [a.first ~/ 10, a.first % 10, ...a.skip(1)]; // "167, 9, 6, 5, 4" = 16 shift 7, 9 shift 6, 5 shift 4
@@ -209,12 +248,12 @@ class ActiveStrategy {
       out['alligator_up'] = out['alligator_down'] = p;
       notes.add('alligator:${al[0]}/${al[1]},${al[2]}/${al[3]},${al[4]}/${al[5]}');
     }
-    final mo = numbersNear('momentum');
+    final mo = numbersNear('momentum')?.whereType<int>().toList();
     if (mo != null && mo.length == 1 && mo.first >= 1 && mo.first <= 200) {
       out['momentum_bars_up'] = out['momentum_bars_down'] = {'period': mo.first};
       notes.add('momentum:${mo.first}');
     }
-    final mc = numbersNear('macd');
+    final mc = numbersNear('macd')?.whereType<int>().toList();
     if (mc != null && mc.length == 1 && mc.first >= 1 && mc.first < 26) {
       out['macd_above'] = out['macd_below'] = {'fast': mc.first};
       notes.add('macd:${mc.first},26,9');
@@ -222,7 +261,110 @@ class ActiveStrategy {
       out['macd_above'] = out['macd_below'] = {'fast': mc[0], 'slow': mc[1], 'signal': mc[2]};
       notes.add('macd:${mc[0]},${mc[1]},${mc[2]}');
     }
+    // the white line: "Type: EMA / SMA", "Period: 20"; the yellow dots: "Step: 0.02", "Maximum: 0.2"
+    final mp = numbersNear('moving average');
+    String? kind;
+    for (var i = 0; i < lines.length && kind == null; i++) {
+      if (!lines[i].toLowerCase().contains('moving average') || named(lines[i]) > 1) continue;
+      for (var j = i; j < lines.length && j <= i + 6; j++) {
+        final l = lines[j].toLowerCase();
+        if (j > i && named(l) > 0 && !l.contains('moving average')) break;
+        if (RegExp(r'\b(sma|simple)\b').hasMatch(l)) {
+          kind = 'sma';
+          break;
+        }
+        if (RegExp(r'\b(ema|exponential)\b').hasMatch(l)) {
+          kind = 'ema';
+          break;
+        }
+      }
+    }
+    if (mp != null && mp.length == 1 && mp.first is int && (mp.first as int) >= 1 && (mp.first as int) <= 300) {
+      out['ma'] = {'ma': kind ?? 'ema', 'period': mp.first};
+      notes.add('ma:${kind ?? 'ema'},${mp.first}');
+    } else if (kind != null) {
+      out['ma'] = {'ma': kind, 'period': 20};
+      notes.add('ma:$kind,20');
+    }
+    final step = numbersNear('parabolic sar', r'step'), mx = numbersNear('parabolic sar', r'max');
+    if (step != null && mx != null && step.length == 1 && mx.length == 1 && step.first >= 0.001 && step.first <= mx.first && mx.first <= 1) {
+      out['sar'] = {'step': step.first.toDouble(), 'max': mx.first.toDouble()};
+      notes.add('sar:${step.first},${mx.first}');
+    }
+    final fr = numbersNear('fractal');
+    if (fr != null && fr.isNotEmpty && fr.first != 2) notes.add('fractal_period:${fr.first}');
     return out;
+  }
+
+  static int? _intAfter(String text, String pattern) {
+    final m = RegExp(pattern, caseSensitive: false).firstMatch(text);
+    return m == null ? null : int.tryParse(m.group(1)!);
+  }
+
+  static double? _numAfter(String text, String pattern) {
+    final m = RegExp(pattern, caseSensitive: false).firstMatch(text);
+    return m == null ? null : double.tryParse(m.group(1)!);
+  }
+
+  /// An entry section of the moving-average strategy: "breakout … touches the moving average" (setup 1) or
+  /// "pullback … toward the moving average" (setup 2). Null for any other section.
+  static List<Map<String, dynamic>>? _maSarSetup(String heading, List<String> body, bool buy, Map<String, Map<String, dynamic>> params) {
+    final t = [heading, ...body].join('\n').toLowerCase();
+    if (!t.contains('moving average') && !t.contains('white line')) return null;
+    final base = {...?params['ma'], ...?params['sar']};
+    if (t.contains('breakout') && (t.contains('touch') || t.contains('retest'))) {
+      return [
+        {
+          'id': buy ? 'ma_retest_up' : 'ma_retest_down', ...base,
+          'within': ?_intAfter(t, r'within\s+(\d+)\s+candles?\s+after'),
+          'flip': ?_intAfter(t, r'within\s+(\d+)\s+candles?\s+of'),
+          'slope': ?_intAfter(t, r'than\s+(\d+)\s+candles?\s+ago'),
+        }
+      ];
+    }
+    if (t.contains('pullback') || t.contains('pull back')) {
+      return [
+        {
+          'id': buy ? 'ma_pullback_up' : 'ma_pullback_down', ...base,
+          'trend': ?_intAfter(t, r'last\s+(\d+)\s+candles?'),
+          'pull': ?_intAfter(t, r'1\s*(?:to|-|–)\s*(\d+)\s+(?:red|green)?\s*candles?'),
+          'slope': ?_intAfter(t, r'than\s+(\d+)\s+candles?\s+ago'),
+        }
+      ];
+    }
+    return null;
+  }
+
+  /// A "Do not enter / Avoid trading when …" point of the moving-average strategy, as a condition (null otherwise).
+  /// 'fractal_room' is returned with its ATR distance; the caller turns it into the side's own check.
+  static Map<String, dynamic>? _maSarFilter(String line) {
+    final l = line.toLowerCase();
+    final sarWord = l.contains('sar') || l.contains('dots');
+    if (l.contains('fractal') && l.contains('atr')) {
+      return {'id': 'fractal_room', 'atr': _numAfter(l, r'([\d.]+)\s*atr') ?? 0.5};
+    }
+    if (l.contains('moving average') && l.contains('flat')) {
+      return {
+        'id': 'ma_flat',
+        'atr': ?_numAfter(l, r'([\d.]+)\s*atr'),
+        'crosses': ?_intAfter(l, r'(\d+)\s*times'),
+        'window': ?_intAfter(l, r'last\s+(\d+)\s+candles?'),
+      };
+    }
+    if (sarWord && l.contains('flip')) {
+      return {
+        'id': 'sar_choppy',
+        'flips': ?_intAfter(l, r'(\d+)\s*(?:or more\s*)?times'),
+        'window': ?_intAfter(l, r'last\s+(\d+)\s+candles?'),
+      };
+    }
+    if (RegExp(r'(huge|big|large|giant)\s+candle').hasMatch(l)) {
+      return {'id': 'big_candle', 'mult': ?_numAfter(l, r'([\d.]+)\s*times')};
+    }
+    if (l.contains('moving average') && (l.contains('away') || l.contains('far'))) {
+      return {'id': 'ma_far', 'atr': ?_numAfter(l, r'([\d.]+)\s*atr')};
+    }
+    return null;
   }
 
   /// A note in the user's language.
@@ -231,6 +373,18 @@ class ActiveStrategy {
     final k = note.substring(0, i), v = note.substring(i + 1);
     final ar = lang == 'ar';
     switch (k) {
+      case 'ma':
+        final p = v.split(',');
+        return ar ? 'الخط الأبيض: ${p[0].toUpperCase()} ${p[1]}' : 'White line: ${p[0].toUpperCase()} ${p[1]}';
+      case 'sar':
+        final p = v.split(',');
+        return ar ? 'النقاط الصفراء (SAR): الخطوة ${p[0]}، الحد ${p[1]}' : 'Yellow dots (SAR): step ${p[0]}, maximum ${p[1]}';
+      case 'fractal':
+        return v == 'optional'
+            ? (ar ? 'تأكيد الفراكتل اختياري: لم يُشترط' : 'Fractal confirmation is optional: not required')
+            : (ar ? 'تأكيد الفراكتل مطلوب: الإغلاق خلف آخر فراكتل' : 'Fractal confirmation required: a close beyond the last fractal');
+      case 'fractal_period':
+        return ar ? 'الفراكتل: البرنامج يستخدم شمعتين على كل جانب (كتبت $v)' : 'Fractals: 2 candles on each side are used (you wrote $v)';
       case 'alligator':
         final p = v.split(',');
         return ar

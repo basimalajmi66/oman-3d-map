@@ -136,6 +136,35 @@ CONDITION 3 – MACD
     expect(ids['macd_below'], containsPair('fast', 11));
   });
 
+  test('the moving average + Parabolic SAR + fractals strategy: two setups each side, filters, settings', () {
+    final text = File('test/lite/ma_sar_strategy.txt').readAsStringSync();
+    final s = ActiveStrategy.fromText(text, name: 'ma', source: 'text');
+    expect(s.untestable, isEmpty);
+    expect([for (final r in s.rules) r.text], [
+      'CALL ENTRY CONDITIONS – SETUP 1 BREAKOUT', 'PUT ENTRY CONDITIONS – SETUP 1 BREAKOUT',
+      'CALL ENTRY CONDITIONS – SETUP 2 PULLBACK', 'PUT ENTRY CONDITIONS – SETUP 2 PULLBACK',
+    ]);
+    List ids(int k, String side) => [for (final c in (s.rules[k].definition[side] as Map)['all'] as List) (c as Map)['id']];
+    expect(ids(0, 'long'), ['ma_retest_up', 'fractal_room_above']);
+    expect(ids(1, 'short'), ['ma_retest_down', 'fractal_room_below']);
+    expect(ids(2, 'long'), ['ma_pullback_up', 'fractal_room_above']);
+    expect(ids(3, 'short'), ['ma_pullback_down', 'fractal_room_below']);
+    expect(ids(0, 'short'), isEmpty);
+    expect([for (final v in s.rules.first.definition['veto'] as List) (v as Map)['id']], ['ma_flat', 'sar_choppy', 'big_candle', 'ma_far']);
+    expect(s.notes, ['ma:ema,20', 'sar:0.02,0.2', 'fractal:optional']);
+    // the settings written in the text reach every condition; "(OPTIONAL)" removed → the fractal close is required
+    final s2 = ActiveStrategy.fromText(
+        text.replaceFirst('Type: EMA', 'Type: SMA').replaceFirst('Period: 20', 'Period: 50').replaceFirst(' (OPTIONAL)', ''),
+        name: 'ma', source: 'text');
+    final r = s2.rules.first.definition;
+    expect((r['long'] as Map)['all'], contains(containsPair('period', 50)));
+    expect(((r['long'] as Map)['all'] as List).first, containsPair('ma', 'sma'));
+    expect([for (final c in (r['long'] as Map)['all'] as List) (c as Map)['id']], contains('fractal_break_up'));
+    expect((r['veto'] as List).firstWhere((v) => v['id'] == 'ma_far'), containsPair('period', 50));
+    expect(s2.notes, contains('fractal:required'));
+    expect(ActiveStrategy.describeNote('ma:sma,50', 'ar'), contains('SMA 50'));
+  });
+
   test('three white soldiers after a decline give BUY on the third closed candle', () {
     // 60 quiet candles, a decline, then 3 strong bullish candles with small upper wicks, each closing higher
     final c = <Map<String, dynamic>>[];

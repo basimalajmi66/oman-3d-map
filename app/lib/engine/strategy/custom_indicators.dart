@@ -80,3 +80,152 @@ bool macdSide(FeatureSet fs, int i, Map p, bool below) {
   }
   return false;
 }
+
+// ---- Moving average + Parabolic SAR + Fractals — port of the same section of custom_indicators.py ----
+
+List<double> maLine(FeatureSet fs, String kind, int period) =>
+    fs.custom.putIfAbsent('ma:$kind:$period', () => kind == 'ema' ? ind.ema(fs.c, period) : ind.sma(fs.c, period)) as List<double>;
+
+List<double> sarDir(FeatureSet fs, double step, double mx) =>
+    fs.custom.putIfAbsent('sar:$step:$mx', () => ind.psar(fs.h, fs.l, step: step, maxAf: mx).dir) as List<double>;
+
+double _d(Object? v) => (v as num).toDouble();
+bool _green(FeatureSet fs, int q) => fs.c[q] > fs.o[q];
+bool _red(FeatureSet fs, int q) => fs.c[q] < fs.o[q];
+bool _colour(FeatureSet fs, int q, bool up) => up ? _green(fs, q) : _red(fs, q);
+bool _above(FeatureSet fs, List<double> ma, int q, bool up) => up ? fs.c[q] > ma[q] : fs.c[q] < ma[q];
+
+bool _sloped(List<double> ma, int i, int bars, bool up) {
+  if (i < bars || ma[i].isNaN || ma[i - bars].isNaN) return false;
+  return up ? ma[i] > ma[i - bars] : ma[i] < ma[i - bars];
+}
+
+double? _oppositeFractal(FeatureSet fs, int q, bool up) {
+  final js = fs.confirmed(up ? fs.pivLo : fs.pivHi, q, 1);
+  if (js.isEmpty) return null;
+  return up ? fs.l[js.last] : fs.h[js.last];
+}
+
+bool _cancelled(FeatureSet fs, int q, bool up) {
+  final f = q >= 1 ? _oppositeFractal(fs, q - 1, up) : null;
+  if (f == null) return false;
+  return up ? fs.c[q] < f : fs.c[q] > f;
+}
+
+bool maRetest(FeatureSet fs, int i, Map p, bool up) {
+  final ma = maLine(fs, p['ma'] as String, _i(p['period']));
+  final sd = sarDir(fs, _d(p['step']), _d(p['max']));
+  final want = up ? 1.0 : -1.0;
+  if (i < 2 || ma[i].isNaN || !_colour(fs, i, up) || !_above(fs, ma, i, up)) return false;
+  if (!_sloped(ma, i, _i(p['slope']), up) || sd[i] != want) return false;
+  final lo = i - _i(p['within']) > 1 ? i - _i(p['within']) : 1;
+  for (var b = i - 1; b >= lo; b--) {
+    if (ma[b].isNaN || ma[b - 1].isNaN) break;
+    final broke = _colour(fs, b, up) && _above(fs, ma, b, up) && !_above(fs, ma, b - 1, up);
+    if (!broke) {
+      if (!_above(fs, ma, b, up)) return false;
+      continue;
+    }
+    final f = _i(p['flip']);
+    final from = b - f > 1 ? b - f : 1, to = b + f < i ? b + f : i;
+    final flips = [for (var q = from; q <= to; q++) if (sd[q] == want && sd[q - 1] != want) q];
+    if (flips.isEmpty) return false;
+    for (var q = flips.first; q <= i; q++) {
+      if (sd[q] != want) return false;
+    }
+    int? touch;
+    for (var q = b + 1; q <= i; q++) {
+      if (!_above(fs, ma, q, up) || _cancelled(fs, q, up)) return false;
+      final hit = up ? fs.l[q] <= ma[q] : fs.h[q] >= ma[q];
+      if (touch == null && !hit) continue;
+      touch ??= q;
+      if (q < i && _colour(fs, q, up)) return false;
+    }
+    return touch != null;
+  }
+  return false;
+}
+
+bool maPullback(FeatureSet fs, int i, Map p, bool up) {
+  final ma = maLine(fs, p['ma'] as String, _i(p['period']));
+  final sd = sarDir(fs, _d(p['step']), _d(p['max']));
+  final want = up ? 1.0 : -1.0;
+  if (i < 2 || ma[i].isNaN || !_colour(fs, i, up) || !_above(fs, ma, i, up)) return false;
+  if (!_sloped(ma, i, _i(p['slope']), up)) return false;
+  var k = 0;
+  while (k < i && _colour(fs, i - 1 - k, !up)) {
+    k++;
+  }
+  if (k < 1 || k > _i(p['pull'])) return false;
+  final start = i - k - _i(p['trend']);
+  if (start < 0) return false;
+  for (var q = start; q <= i; q++) {
+    if (ma[q].isNaN || !_above(fs, ma, q, up) || sd[q] != want) return false;
+  }
+  return true;
+}
+
+bool fractalBreak(FeatureSet fs, int i, bool up) {
+  final js = fs.confirmed(up ? fs.pivHi : fs.pivLo, i, 1);
+  if (js.isEmpty) return false;
+  final j = js.last;
+  final lvl = up ? fs.h[j] : fs.l[j];
+  for (var q = j + 1; q <= i; q++) {
+    if (up ? fs.c[q] > lvl : fs.c[q] < lvl) return true;
+  }
+  return false;
+}
+
+bool fractalRoom(FeatureSet fs, int i, Map p, bool up) {
+  final a = fs.atr[i];
+  if (a.isNaN) return false;
+  final c = fs.c[i];
+  for (final j in fs.confirmed(up ? fs.pivHi : fs.pivLo, i, 10)) {
+    final d = up ? fs.h[j] - c : c - fs.l[j];
+    if (d >= 0 && d <= _d(p['atr']) * a) return false;
+  }
+  return true;
+}
+
+bool maFlat(FeatureSet fs, int i, Map p) {
+  final ma = maLine(fs, p['ma'] as String, _i(p['period']));
+  final a = fs.atr[i];
+  final slope = _i(p['slope']), window = _i(p['window']);
+  if (i < (slope > window ? slope : window) || a.isNaN || ma[i].isNaN || ma[i - slope].isNaN) return false;
+  if ((ma[i] - ma[i - slope]).abs() < _d(p['atr']) * a) return true;
+  var n = 0;
+  for (var q = i - window + 1; q <= i; q++) {
+    if (ma[q].isNaN || ma[q - 1].isNaN) continue;
+    if ((fs.c[q] > ma[q]) != (fs.c[q - 1] > ma[q - 1])) n++;
+  }
+  return n >= _i(p['crosses']);
+}
+
+bool sarChoppy(FeatureSet fs, int i, Map p) {
+  final sd = sarDir(fs, _d(p['step']), _d(p['max']));
+  final window = _i(p['window']);
+  if (i < window) return false;
+  var n = 0;
+  for (var q = i - window + 1; q <= i; q++) {
+    if (!sd[q].isNaN && !sd[q - 1].isNaN && sd[q] != sd[q - 1]) n++;
+  }
+  return n >= _i(p['flips']);
+}
+
+bool bigCandle(FeatureSet fs, int i, Map p) {
+  final lb = _i(p['lookback']);
+  if (i < lb + 2) return false;
+  var avg = 0.0;
+  for (var q = i - 1 - lb; q < i - 1; q++) {
+    avg += (fs.c[q] - fs.o[q]).abs();
+  }
+  avg /= lb;
+  return avg > 0 && [i - 1, i].any((q) => (fs.c[q] - fs.o[q]).abs() > _d(p['mult']) * avg);
+}
+
+bool maFar(FeatureSet fs, int i, Map p) {
+  final ma = maLine(fs, p['ma'] as String, _i(p['period']));
+  final a = fs.atr[i];
+  if (a.isNaN || ma[i].isNaN) return false;
+  return (fs.c[i] - ma[i]).abs() > _d(p['atr']) * a;
+}
