@@ -49,6 +49,11 @@ class ActiveStrategy {
     if (sectioned != null) return sectioned;
     final dots = _fromSarLines(text, name: name, source: source);
     if (dots != null) return dots;
+    final notes = <String>[];
+    final params = _indicatorSettings(text.split(RegExp(r'\r?\n')), notes);
+    List<Map<String, dynamic>> withSettings(List l) => [
+          for (final c in l) {...(c as Map).cast<String, dynamic>(), ...?params[c['id']]},
+        ];
     text = structuredToSentences(text);
     final rules = <LiteRule>[];
     final untestable = <String>[];
@@ -70,12 +75,20 @@ class ActiveStrategy {
     }
     for (final (t, d) in entries) {
       try {
-        rules.add(LiteRule(t, cd.validateDefinition({...d, 'veto': [...d['veto'] as List, ...vetoes], 'duration_sec': 60})));
+        rules.add(LiteRule(
+            t,
+            cd.validateDefinition({
+              ...d,
+              'long': {'all': withSettings((d['long'] as Map)['all'] as List)},
+              'short': {'all': withSettings((d['short'] as Map)['all'] as List)},
+              'veto': withSettings([...d['veto'] as List, ...vetoes]),
+              'duration_sec': 60,
+            })));
       } catch (_) {
         untestable.add(t);
       }
     }
-    return ActiveStrategy(name: name, source: source, text: text, rules: rules, untestable: untestable);
+    return ActiveStrategy(name: name, source: source, text: text, rules: rules, untestable: untestable, notes: notes);
   }
 
   bool get usable => rules.isNotEmpty;
@@ -282,7 +295,10 @@ class ActiveStrategy {
   /// The numbers written after "Period" near an indicator's name, e.g. "INDICATOR 1: ALLIGATOR" … "- Period settings:
   /// 167, 9, 6, 5, 4". Returns the parameters per condition id, and a note per reading.
   static Map<String, Map<String, dynamic>> _indicatorSettings(List<String> lines, List<String> notes) {
-    const names = ['alligator', 'momentum', 'macd', 'moving average', 'parabolic sar', 'fractal'];
+    final names = [
+      'alligator', 'momentum', 'macd', 'moving average', 'parabolic sar', 'fractal', //
+      ..._poNames,
+    ];
     int named(String l) => names.where(l.toLowerCase().contains).length;
     List<num>? numbersNear(String name, [String key = r'period|فتر']) {
       for (var i = 0; i < lines.length; i++) {
@@ -362,9 +378,65 @@ class ActiveStrategy {
       out['sar'] = {'step': step.first.toDouble(), 'max': mx.first.toDouble()};
       notes.add('sar:${step.first},${mx.first}');
     }
+    // Pocket Option indicators: "CCI period 14", "SuperTrend (10, 3)", "OsMA 12, 26, 9" …
+    for (final e in _poSettings.entries) {
+      final (label, ids, keys) = e.value;
+      List<num>? n;
+      for (final name in e.key.split('|')) {
+        n ??= numbersNear(name);
+        n ??= _bracketNumbers(lines, name, named);
+      }
+      if (n == null || n.isEmpty) continue;
+      final p = <String, dynamic>{
+        for (var k = 0; k < keys.length && k < n.length; k++)
+          keys[k]: const {'mult', 'deviation'}.contains(keys[k]) ? n[k].toDouble() : n[k],
+      };
+      try {
+        for (final id in ids) {
+          cd.validate({'id': id, ...p});
+        }
+      } catch (_) {
+        continue; // numbers that do not fit the indicator: keep its usual settings
+      }
+      for (final id in ids) {
+        out[id] = p;
+      }
+      notes.add('set:$label:${p.values.join(', ')}');
+    }
     final fr = numbersNear('fractal');
     if (fr != null && fr.isNotEmpty && fr.first != 2) notes.add('fractal_period:${fr.first}');
     return out;
+  }
+
+  // name(s) in the text → (label, condition ids, settings in the order they are usually written)
+  static const _poSettings = <String, (String, List<String>, List<String>)>{
+    'cci|قناة السلع': ('CCI', ['cci_above', 'cci_below', 'cci_cross_up', 'cci_cross_down'], ['period']),
+    'williams|ويليامز': ('Williams %R', ['wpr_above', 'wpr_below'], ['period']),
+    'supertrend|super trend|سوبر ترند': ('SuperTrend', ['supertrend_up', 'supertrend_down', 'supertrend_flip_up', 'supertrend_flip_down'], ['period', 'mult']),
+    'keltner|كيلتنر': ('Keltner Channel', ['keltner_above', 'keltner_below'], ['period', 'mult']),
+    'donchian|دونشيان': ('Donchian Channel', ['donchian_break_up', 'donchian_break_down'], ['period']),
+    'envelope|المغلفات': ('Envelopes', ['envelope_above', 'envelope_below'], ['period', 'deviation']),
+    'aroon|أرون': ('Aroon', ['aroon_bull', 'aroon_bear'], ['period']),
+    'demarker|ديماركر': ('DeMarker', ['demarker_above', 'demarker_below'], ['period']),
+    'bulls power|قوة الثيران': ('Bulls Power', ['bulls_power_above_zero', 'bulls_power_falling'], ['period']),
+    'bears power|قوة الدببة': ('Bears Power', ['bears_power_below_zero', 'bears_power_rising'], ['period']),
+    'rate of change|معدل التغير': ('Rate of Change', ['roc_above', 'roc_below'], ['period']),
+    'osma': ('OsMA', ['osma_above_zero', 'osma_below_zero', 'osma_rising', 'osma_falling'], ['fast', 'slow', 'signal']),
+  };
+  static final _poNames = [for (final k in _poSettings.keys) ...k.split('|')];
+
+  /// Numbers in brackets right after an indicator's name on its own line: "SuperTrend (10, 3)".
+  static List<num>? _bracketNumbers(List<String> lines, String name, int Function(String) named) {
+    for (final l in lines) {
+      final low = _westernDigits(l).toLowerCase();
+      final at = low.indexOf(name);
+      if (at < 0 || named(low) > 1) continue;
+      final m = RegExp(r'^[^(\n]{0,30}\(([\d.,\s/،]+)\)').firstMatch(low.substring(at + name.length));
+      if (m == null) continue;
+      final n = [for (final x in RegExp(r'\d+(\.\d+)?').allMatches(m.group(1)!)) num.parse(x[0]!)];
+      if (n.isNotEmpty) return n;
+    }
+    return null;
   }
 
   static int? _intAfter(String text, String pattern) {
@@ -444,6 +516,9 @@ class ActiveStrategy {
     final k = note.substring(0, i), v = note.substring(i + 1);
     final ar = lang == 'ar';
     switch (k) {
+      case 'set':
+        final j = v.indexOf(':');
+        return ar ? 'إعداد ${v.substring(0, j)}: ${v.substring(j + 1)}' : '${v.substring(0, j)} settings: ${v.substring(j + 1)}';
       case 'ma':
         final p = v.split(',');
         return ar ? 'الخط الأبيض: ${p[0].toUpperCase()} ${p[1]}' : 'White line: ${p[0].toUpperCase()} ${p[1]}';

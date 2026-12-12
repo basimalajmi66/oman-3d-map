@@ -192,6 +192,38 @@ CONDITION 3 – MACD
     expect(s.evaluate({'usable': true, 'candles': candles(down)}).$1, 'SELL');
   });
 
+  test('Pocket Option indicators in short sentences, with the settings written in the text', () {
+    List conds(ActiveStrategy s, int k, String side) => (s.rules[k].definition[side] as Map)['all'] as List;
+    final c = ActiveStrategy.fromText('CCI period 14\nBuy when CCI is oversold. Sell when CCI is overbought.', name: 'c', source: 'text');
+    expect(c.rules, hasLength(2));
+    expect(conds(c, 0, 'long'), [
+      {'id': 'cci_below', 'period': 14, 'value': -100}
+    ]);
+    expect(conds(c, 1, 'short'), [
+      {'id': 'cci_above', 'period': 14, 'value': 100}
+    ]);
+    expect(c.notes, ['set:CCI:14']);
+    expect(ActiveStrategy.describeNote('set:CCI:14', 'ar'), 'إعداد CCI: 14');
+    final st = ActiveStrategy.fromText('SuperTrend (7, 2.5)\nBuy when the SuperTrend is green. Sell when the SuperTrend is red.',
+        name: 's', source: 'text');
+    expect(conds(st, 0, 'long'), [
+      {'id': 'supertrend_up', 'period': 7, 'mult': 2.5}
+    ]);
+    expect(conds(st, 1, 'short'), [
+      {'id': 'supertrend_down', 'period': 7, 'mult': 2.5}
+    ]);
+    final w = ActiveStrategy.fromText('مؤشر ويليامز %R الفترة 7\nإذا كان مؤشر ويليامز في منطقة التشبع البيعي فاشترِ.', name: 'w', source: 'text');
+    expect(conds(w, 0, 'long'), [
+      {'id': 'wpr_below', 'period': 7, 'value': -80}
+    ]);
+    // numbers that do not fit are ignored (the indicator keeps its usual settings)
+    final bad = ActiveStrategy.fromText('OsMA 26, 12, 9\nBuy when OsMA is positive.', name: 'o', source: 'text');
+    expect(conds(bad, 0, 'long'), [
+      {'id': 'osma_above_zero', 'fast': 12, 'slow': 26, 'signal': 9}
+    ]);
+    expect(bad.notes, isEmpty);
+  });
+
   test('three white soldiers after a decline give BUY on the third closed candle', () {
     // 60 quiet candles, a decline, then 3 strong bullish candles with small upper wicks, each closing higher
     final c = <Map<String, dynamic>>[];

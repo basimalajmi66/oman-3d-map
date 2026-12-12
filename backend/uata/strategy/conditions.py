@@ -22,6 +22,7 @@ import numpy as np
 
 from uata.analysis.patterns import detect_at  # noqa: F401  (documented dependency)
 from uata.strategy import custom_indicators as ci
+from uata.strategy import po_indicators as po
 from uata.strategy.chart_patterns import CHART_PATTERNS
 from uata.strategy.features import FeatureSet
 
@@ -227,6 +228,8 @@ CATALOG: dict[str, dict[str, Any]] = {
 }
 
 
+CATALOG.update(po.catalog_entries())  # Pocket Option indicators (CCI, Williams %R, SuperTrend, …)
+
 EMA_PERIODS = (5, 9, 13, 21, 50, 200)
 
 
@@ -262,6 +265,7 @@ def validate(cond: dict) -> dict:
             and 1 <= params["fast"] < params["slow"] <= 300 and 1 <= params["signal"] <= 100 and 1 <= params["within"] <= 10):
         raise ValueError("MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10")
     _check_ma_sar(cid, params)
+    po.check(cid, params)
     if cid in ("candle_streak_up", "candle_streak_down") and params["n"] not in (2, 3, 4, 5, 6):
         raise ValueError("candle streak length must be 2..6")
     return {"id": cid, **params}

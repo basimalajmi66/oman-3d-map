@@ -5,6 +5,7 @@ library;
 
 import 'chart_patterns.dart';
 import 'custom_indicators.dart' as ci;
+import 'po_indicators.dart' as po;
 import 'features.dart';
 
 typedef Cond = Map<String, dynamic>;
@@ -187,6 +188,8 @@ final Map<String, CondSpec> catalog = {
       (fs, i, p) => i >= 10 && (fs.c[i] - fs.c[i - 10]) > _n(p['atr']) * fs.atr[i]),
   'momentum_down': CondSpec({'atr': 1.0}, 'زخم هابط', 'downward momentum',
       (fs, i, p) => i >= 10 && (fs.c[i - 10] - fs.c[i]) > _n(p['atr']) * fs.atr[i]),
+  // Pocket Option indicators (CCI, Williams %R, SuperTrend, …) — po_indicators.dart
+  for (final e in po.poSpecs.entries) e.key: CondSpec(e.value.$1, e.value.$2, e.value.$3, e.value.$4),
 };
 
 /// Raised for an invalid strategy definition (the API maps it to 400, like Python's ValueError).
@@ -233,6 +236,8 @@ Cond validate(Map cond) {
     throw StrategyError('MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10');
   }
   _checkMaSar(cid, params);
+  final poError = po.poCheck(cid, params);
+  if (poError != null) throw StrategyError(poError);
   if ((cid == 'candle_streak_up' || cid == 'candle_streak_down') && !const [2, 3, 4, 5, 6].contains(params['n'])) {
     throw StrategyError('candle streak length must be 2..6');
   }

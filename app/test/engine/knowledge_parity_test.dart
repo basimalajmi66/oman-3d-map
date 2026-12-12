@@ -15,6 +15,7 @@ import 'package:uata_app/engine/local/local_engine_api.dart';
 import 'parity.dart';
 
 const texts = [
+  'Buy when CCI is oversold and the SuperTrend is green; sell when Williams %R is overbought. مؤشر قناة السلع وقوة الدببة ومعدل التغير.',
   'When the Alligator lines move down and the momentum bars are red and the blue line crosses below the signal line, sell. Avoid sideways markets.',
   'إذا كان مؤشر القوة النسبية في منطقة التشبع البيعي عند الدعم فاشترِ بعد إغلاق الشمعة.',
   'When RSI is overbought near resistance, sell for 2 minutes.',

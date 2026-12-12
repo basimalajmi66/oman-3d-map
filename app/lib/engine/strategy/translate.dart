@@ -136,6 +136,62 @@ const conceptMap = <String, Map<String, List<Map<String, dynamic>>>>{
     'long': [{'id': 'trend_sideways'}],
     'short': [{'id': 'trend_sideways'}]
   },
+  'cci': {
+    'long': [{'id': 'cci_below'}],
+    'short': [{'id': 'cci_above'}]
+  },
+  'williams_r': {
+    'long': [{'id': 'wpr_below'}],
+    'short': [{'id': 'wpr_above'}]
+  },
+  'awesome': {
+    'long': [{'id': 'ao_bull'}],
+    'short': [{'id': 'ao_bear'}]
+  },
+  'accelerator': {
+    'long': [{'id': 'ac_bull'}],
+    'short': [{'id': 'ac_bear'}]
+  },
+  'supertrend': {
+    'long': [{'id': 'supertrend_up'}],
+    'short': [{'id': 'supertrend_down'}]
+  },
+  'keltner': {
+    'long': [{'id': 'keltner_below'}],
+    'short': [{'id': 'keltner_above'}]
+  },
+  'donchian': {
+    'long': [{'id': 'donchian_break_up'}],
+    'short': [{'id': 'donchian_break_down'}]
+  },
+  'envelopes': {
+    'long': [{'id': 'envelope_below'}],
+    'short': [{'id': 'envelope_above'}]
+  },
+  'aroon': {
+    'long': [{'id': 'aroon_bull'}],
+    'short': [{'id': 'aroon_bear'}]
+  },
+  'demarker': {
+    'long': [{'id': 'demarker_below'}],
+    'short': [{'id': 'demarker_above'}]
+  },
+  'bulls_power': {
+    'long': [{'id': 'bulls_power_above_zero'}],
+    'short': [{'id': 'bulls_power_falling'}]
+  },
+  'bears_power': {
+    'long': [{'id': 'bears_power_rising'}],
+    'short': [{'id': 'bears_power_below_zero'}]
+  },
+  'roc': {
+    'long': [{'id': 'roc_above'}],
+    'short': [{'id': 'roc_below'}]
+  },
+  'osma': {
+    'long': [{'id': 'osma_above_zero'}],
+    'short': [{'id': 'osma_below_zero'}]
+  },
   'gap_retest': {
     'long': [{'id': 'chart_pattern', 'name': 'gap_retest_bull'}],
     'short': [{'id': 'chart_pattern', 'name': 'gap_retest_bear'}]
@@ -176,6 +232,11 @@ Map<String, dynamic> translateRules(List<Map<String, dynamic>> rules, {int durat
     for (final (specific, generic) in const [('momentum_bars', 'momentum'), ('macd_signal', 'macd')]) {
       if (concepts.contains(specific)) concepts = [for (final c in concepts) if (c != generic) c];
     }
+    // an oscillator named with "overbought / oversold" means ITS levels, not RSI's; "SuperTrend" is not "the trend"
+    if (concepts.any(const {'cci', 'williams_r', 'demarker'}.contains)) {
+      concepts = [for (final c in concepts) if (c != 'overbought' && c != 'oversold') c];
+    }
+    if (concepts.contains('supertrend')) concepts = [for (final c in concepts) if (c != 'trend') c];
     for (final (check, level) in const [('resistance_check', 'resistance'), ('support_check', 'support')]) {
       if (concepts.contains(check)) concepts = [for (final c in concepts) if (c != level) c]; // the check, not "trade at it"
     }

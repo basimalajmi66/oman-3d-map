@@ -45,6 +45,20 @@ CONCEPT_MAP: dict[str, dict[str, list[dict]]] = {
     "momentum_bars": {"long": [{"id": "momentum_bars_up"}], "short": [{"id": "momentum_bars_down"}]},
     "macd_signal": {"long": [{"id": "macd_above"}], "short": [{"id": "macd_below"}]},
     "sideways": {"long": [{"id": "trend_sideways"}], "short": [{"id": "trend_sideways"}]},
+    "cci": {"long": [{"id": "cci_below"}], "short": [{"id": "cci_above"}]},
+    "williams_r": {"long": [{"id": "wpr_below"}], "short": [{"id": "wpr_above"}]},
+    "awesome": {"long": [{"id": "ao_bull"}], "short": [{"id": "ao_bear"}]},
+    "accelerator": {"long": [{"id": "ac_bull"}], "short": [{"id": "ac_bear"}]},
+    "supertrend": {"long": [{"id": "supertrend_up"}], "short": [{"id": "supertrend_down"}]},
+    "keltner": {"long": [{"id": "keltner_below"}], "short": [{"id": "keltner_above"}]},
+    "donchian": {"long": [{"id": "donchian_break_up"}], "short": [{"id": "donchian_break_down"}]},
+    "envelopes": {"long": [{"id": "envelope_below"}], "short": [{"id": "envelope_above"}]},
+    "aroon": {"long": [{"id": "aroon_bull"}], "short": [{"id": "aroon_bear"}]},
+    "demarker": {"long": [{"id": "demarker_below"}], "short": [{"id": "demarker_above"}]},
+    "bulls_power": {"long": [{"id": "bulls_power_above_zero"}], "short": [{"id": "bulls_power_falling"}]},
+    "bears_power": {"long": [{"id": "bears_power_rising"}], "short": [{"id": "bears_power_below_zero"}]},
+    "roc": {"long": [{"id": "roc_above"}], "short": [{"id": "roc_below"}]},
+    "osma": {"long": [{"id": "osma_above_zero"}], "short": [{"id": "osma_below_zero"}]},
     "support_check": {"long": [{"id": "room_below"}], "short": [{"id": "room_below"}]},
     "gap_retest": {"long": [{"id": "chart_pattern", "name": "gap_retest_bull"}],
                    "short": [{"id": "chart_pattern", "name": "gap_retest_bear"}]},  # every condition is already evaluated on a closed candle
@@ -54,6 +68,7 @@ UNTESTABLE = {"news", "liquidity", "supply_demand", "volume", "atr", "pin_bar"}
 PATTERN_CONCEPTS = {"double_top", "double_bottom", "head_shoulders", "bull_flag", "ascending_triangle", "gap_retest",
                     "three_white_soldiers", "three_black_crows"}
 SOLDIER_CONCEPTS = {"three_white_soldiers", "three_black_crows"}
+OSC_CONCEPTS = {"cci", "williams_r", "demarker"}
 
 
 def _dedup(conds: list[dict]) -> list[dict]:
@@ -81,6 +96,11 @@ def translate_rules(rules: list[dict], duration_sec: int = 120) -> dict:
         for specific, generic in (("momentum_bars", "momentum"), ("macd_signal", "macd")):
             if specific in concepts:
                 concepts = [c for c in concepts if c != generic]
+        # an oscillator named with "overbought / oversold" means ITS levels, not RSI's; "SuperTrend" is not "the trend"
+        if OSC_CONCEPTS & set(concepts):
+            concepts = [c for c in concepts if c not in ("overbought", "oversold")]
+        if "supertrend" in concepts:
+            concepts = [c for c in concepts if c != "trend"]
         for check, level in (("resistance_check", "resistance"), ("support_check", "support")):
             if check in concepts:  # "nearby resistance" is the check, not "trade at the resistance"
                 concepts = [c for c in concepts if c != level]
