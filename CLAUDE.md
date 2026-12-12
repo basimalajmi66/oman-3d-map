@@ -11,3 +11,7 @@ The user writes in Arabic: reply in Arabic. Read `docs/CONVERSATION_MEMORY.md` f
 Both apps share the engine (`app/lib/engine/`) and the strip (`app/lib/ui/overlay/`, `app/lib/state/live_mode.dart`): when a
 change would touch shared code and so reach both apps, say so plainly and ask before doing it. Lite-only code lives in
 `app/lib/lite/` and `app/lib/main_lite.dart`.
+
+**When the user chooses UATA Lite only: program the phone (Android) version only.** Do not touch the computer version:
+no changes to the Python engine (`backend/`) and no Windows build work for it. Put Lite-only logic in Dart under
+`app/lib/lite/` so the shared engine stays unchanged and no Python twin / parity test is needed.
