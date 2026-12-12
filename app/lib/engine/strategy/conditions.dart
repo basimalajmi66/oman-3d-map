@@ -121,6 +121,10 @@ final Map<String, CondSpec> catalog = {
   'ma_pullback_down': CondSpec({..._ma, 'slope': 3, 'trend': 5, 'pull': 3, ..._sar},
       'تصحيح 1-{pull} شموع خضراء تحت {ma} {period} الهابط ثم شمعة حمراء (SAR فوق الشموع)',
       '1-{pull} green candles pull back below a falling {ma} {period}, then a red candle (SAR above)', (fs, i, p) => ci.maPullback(fs, i, p, false)),
+  'sar_trend_up': CondSpec({'dots': 2, ..._sar}, '{dots} نقاط SAR على الأقل تحت السعر وصاعدة ({step}/{max})',
+      'at least {dots} SAR dots below price, rising ({step}/{max})', (fs, i, p) => ci.sarTrend(fs, i, p, true)),
+  'sar_trend_down': CondSpec({'dots': 2, ..._sar}, '{dots} نقاط SAR على الأقل فوق السعر وهابطة ({step}/{max})',
+      'at least {dots} SAR dots above price, falling ({step}/{max})', (fs, i, p) => ci.sarTrend(fs, i, p, false)),
   'fractal_break_up': CondSpec({}, 'أغلق السعر فوق آخر فراكتل علوي', 'closed above the last high fractal', (fs, i, p) => ci.fractalBreak(fs, i, true)),
   'fractal_break_down': CondSpec({}, 'أغلق السعر تحت آخر فراكتل سفلي', 'closed below the last low fractal', (fs, i, p) => ci.fractalBreak(fs, i, false)),
   'fractal_room_above': CondSpec({'atr': 0.5}, 'لا فراكتل علوي خلال {atr} ATR فوق السعر', 'no high fractal within {atr} ATR above',
@@ -276,11 +280,11 @@ String describe(Cond cond, [String lang = 'en']) {
 
 const _ranges = {
   'period': (1, 300), 'slope': (1, 20), 'flip': (0, 10), 'within': (1, 30), 'trend': (1, 30), 'pull': (1, 5), //
-  'window': (2, 50), 'crosses': (1, 50), 'flips': (1, 50), 'lookback': (2, 50),
+  'window': (2, 50), 'crosses': (1, 50), 'flips': (1, 50), 'lookback': (2, 50), 'dots': (1, 20),
 };
 const _maSarIds = {
   'ma_retest_up', 'ma_retest_down', 'ma_pullback_up', 'ma_pullback_down', 'fractal_room_above', 'fractal_room_below', //
-  'ma_flat', 'sar_choppy', 'big_candle', 'ma_far',
+  'ma_flat', 'sar_choppy', 'big_candle', 'ma_far', 'sar_trend_up', 'sar_trend_down',
 };
 
 void _checkMaSar(String cid, Map<String, dynamic> params) {

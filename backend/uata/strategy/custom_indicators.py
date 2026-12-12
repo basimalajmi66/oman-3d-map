@@ -129,13 +129,35 @@ def ma_line(fs, kind: str, period: int) -> list[float]:
     return c[key]
 
 
-def sar_dir(fs, step: float, mx: float) -> list[float]:
+def sar_values(fs, step: float, mx: float) -> tuple[list[float], list[float]]:
+    """(SAR value, direction) with the user's acceleration settings."""
     key = ("sar", step, mx)
     c = _cache(fs)
     if key not in c:
-        _, d = ind.psar(fs.h, fs.l, step, mx)
-        c[key] = [float(v) for v in d]
+        v, d = ind.psar(fs.h, fs.l, step, mx)
+        c[key] = ([float(x) for x in v], [float(x) for x in d])
     return c[key]
+
+
+def sar_dir(fs, step: float, mx: float) -> list[float]:
+    return sar_values(fs, step, mx)[1]
+
+
+def sar_trend(fs, i: int, p: dict, up: bool) -> bool:
+    """Buy: at least `dots` dots below the price since the last flip, the last `dots` of them rising (sloping up).
+    Sell: at least `dots` dots above the price, the last `dots` falling."""
+    v, d = sar_values(fs, p["step"], p["max"])
+    want = 1.0 if up else -1.0
+    n = p["dots"]
+    if i < n:
+        return False
+    for q in range(i - n + 1, i + 1):
+        if d[q] != want or _nan(v[q]):
+            return False
+    for q in range(i - n + 2, i + 1):
+        if not (v[q] > v[q - 1] if up else v[q] < v[q - 1]):
+            return False
+    return True
 
 
 def _green(fs, q: int) -> bool:

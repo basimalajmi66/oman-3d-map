@@ -165,6 +165,33 @@ CONDITION 3 – MACD
     expect(ActiveStrategy.describeNote('ma:sma,50', 'ar'), contains('SMA 50'));
   });
 
+  test('the user\'s short Parabolic SAR rules (Arabic, settings in brackets) become one rule per side', () {
+    const text = '''مؤشر Parabolic SAR (0.001 / 0.1)
+شراء: نقطتان على الأقل تحت السعر بشكل مائل صاعد بعد الانقلاب.
+بيع: نقطتان على الأقل فوق السعر بشكل مائل هابط بعد الانقلاب.''';
+    final s = ActiveStrategy.fromText(text, name: 'sar', source: 'text');
+    expect(s.untestable, isEmpty);
+    expect(s.rules, hasLength(2));
+    expect((s.rules[0].definition['long'] as Map)['all'], [
+      {'id': 'sar_trend_up', 'dots': 2, 'step': 0.001, 'max': 0.1}
+    ]);
+    expect((s.rules[1].definition['short'] as Map)['all'], [
+      {'id': 'sar_trend_down', 'dots': 2, 'step': 0.001, 'max': 0.1}
+    ]);
+    expect(s.notes, ['sar:0.001,0.1']);
+    expect(s.rules[0].describe('ar').single, startsWith('شراء: 2 نقاط SAR'));
+    // English, three dots, settings written as step / maximum
+    final e = ActiveStrategy.fromText('Parabolic SAR step 0.02, maximum 0.2\nBUY: at least 3 dots below the price, rising.',
+        name: 'e', source: 'text');
+    expect((e.rules.single.definition['long'] as Map)['all'], [
+      {'id': 'sar_trend_up', 'dots': 3, 'step': 0.02, 'max': 0.2}
+    ]);
+    // on a chart: a steady rise → BUY, a steady fall → SELL
+    final up = series(5, n: 160, drift: 0.002, vol: 0.0004), down = series(5, n: 160, drift: -0.002, vol: 0.0004);
+    expect(s.evaluate({'usable': true, 'candles': candles(up)}).$1, 'BUY');
+    expect(s.evaluate({'usable': true, 'candles': candles(down)}).$1, 'SELL');
+  });
+
   test('three white soldiers after a decline give BUY on the third closed candle', () {
     // 60 quiet candles, a decline, then 3 strong bullish candles with small upper wicks, each closing higher
     final c = <Map<String, dynamic>>[];

@@ -86,8 +86,25 @@ bool macdSide(FeatureSet fs, int i, Map p, bool below) {
 List<double> maLine(FeatureSet fs, String kind, int period) =>
     fs.custom.putIfAbsent('ma:$kind:$period', () => kind == 'ema' ? ind.ema(fs.c, period) : ind.sma(fs.c, period)) as List<double>;
 
-List<double> sarDir(FeatureSet fs, double step, double mx) =>
-    fs.custom.putIfAbsent('sar:$step:$mx', () => ind.psar(fs.h, fs.l, step: step, maxAf: mx).dir) as List<double>;
+({List<double> sar, List<double> dir}) sarValues(FeatureSet fs, double step, double mx) =>
+    fs.custom.putIfAbsent('sar:$step:$mx', () => ind.psar(fs.h, fs.l, step: step, maxAf: mx)) as ({List<double> sar, List<double> dir});
+
+List<double> sarDir(FeatureSet fs, double step, double mx) => sarValues(fs, step, mx).dir;
+
+/// Buy: at least `dots` dots below the price since the last flip, the last `dots` rising; sell: the mirror.
+bool sarTrend(FeatureSet fs, int i, Map p, bool up) {
+  final s = sarValues(fs, _d(p['step']), _d(p['max']));
+  final want = up ? 1.0 : -1.0;
+  final n = _i(p['dots']);
+  if (i < n) return false;
+  for (var q = i - n + 1; q <= i; q++) {
+    if (s.dir[q] != want || s.sar[q].isNaN) return false;
+  }
+  for (var q = i - n + 2; q <= i; q++) {
+    if (!(up ? s.sar[q] > s.sar[q - 1] : s.sar[q] < s.sar[q - 1])) return false;
+  }
+  return true;
+}
 
 double _d(Object? v) => (v as num).toDouble();
 bool _green(FeatureSet fs, int q) => fs.c[q] > fs.o[q];

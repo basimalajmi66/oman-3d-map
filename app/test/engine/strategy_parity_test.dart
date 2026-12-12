@@ -43,6 +43,8 @@ final params = <String, List<Map<String, dynamic>>>{
   'ma_retest_down': [{}, {'ma': 'sma', 'period': 14, 'within': 15, 'flip': 5}],
   'ma_pullback_up': [{}, {'ma': 'sma', 'period': 10, 'trend': 3, 'pull': 2}],
   'ma_pullback_down': [{}, {'ma': 'sma', 'period': 10, 'trend': 3}],
+  'sar_trend_up': [{}, {'step': 0.001, 'max': 0.1}, {'step': 0.001, 'max': 0.1, 'dots': 4}],
+  'sar_trend_down': [{}, {'step': 0.001, 'max': 0.1}, {'dots': 3}],
   'fractal_break_up': [{}],
   'fractal_break_down': [{}],
   'fractal_room_above': [{}, {'atr': 1.0}],

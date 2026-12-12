@@ -47,6 +47,8 @@ class ActiveStrategy {
   static ActiveStrategy fromText(String text, {required String name, required String source}) {
     final sectioned = _fromSections(text, name: name, source: source);
     if (sectioned != null) return sectioned;
+    final dots = _fromSarLines(text, name: name, source: source);
+    if (dots != null) return dots;
     text = structuredToSentences(text);
     final rules = <LiteRule>[];
     final untestable = <String>[];
@@ -77,6 +79,75 @@ class ActiveStrategy {
   }
 
   bool get usable => rules.isNotEmpty;
+
+  // ---- short Parabolic SAR rules: "شراء: نقطتان على الأقل تحت السعر بشكل مائل صاعد بعد الانقلاب" ----
+
+  static final _sideLine = RegExp(r'^\s*[-•*·]?\s*(شراء|بيع|BUY|SELL|CALL|PUT)(?![A-Za-z])[^:：\n]{0,20}[:：]\s*(.+)$', caseSensitive: false);
+
+  static String _westernDigits(String t) =>
+      t.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}').replaceAll('٫', '.');
+
+  /// "at least two dots" → 2 (digits or the Arabic / English number words); null when the line is not about dots.
+  static int? _dotCount(String line) {
+    final l = _westernDigits(line).toLowerCase();
+    if (!RegExp(r'نقط|نقاط|dots?\b').hasMatch(l)) return null;
+    final d = RegExp(r'(\d+)\s*(?:نقط|نقاط|dots?)').firstMatch(l);
+    if (d != null) return int.parse(d.group(1)!);
+    const words = {'نقطتان': 2, 'نقطتين': 2, 'two': 2, 'ثلاث': 3, 'three': 3, 'اربع': 4, 'أربع': 4, 'four': 4, 'خمس': 5, 'five': 5};
+    for (final e in words.entries) {
+      if (l.contains(e.key)) return e.value;
+    }
+    return 2;
+  }
+
+  /// The SAR settings written in the text: "Parabolic SAR (0.001 / 0.1)", "تسارع 0.001 … أقصى تسارع 0.1",
+  /// "Step: 0.02 … Maximum: 0.2".
+  static (double, double)? _sarSettings(String text) {
+    final t = _westernDigits(text);
+    final pair = RegExp(r'(?:parabolic\s*sar|\bsar\b)[^\d\n]{0,20}(\d+(?:\.\d+)?)\s*[/,،]\s*(\d+(?:\.\d+)?)', caseSensitive: false)
+        .firstMatch(t);
+    double? step = pair == null ? null : double.tryParse(pair.group(1)!), mx = pair == null ? null : double.tryParse(pair.group(2)!);
+    step ??= double.tryParse(RegExp(r'(?<!أقصى\s)(?:تسارع|step)\s*[:：]?\s*(\d+(?:\.\d+)?)', caseSensitive: false).firstMatch(t)?.group(1) ?? '');
+    mx ??= double.tryParse(RegExp(r'(?:أقصى\s*تسارع|اقصى\s*تسارع|maximum|max)\s*[:：]?\s*(\d+(?:\.\d+)?)', caseSensitive: false).firstMatch(t)?.group(1) ?? '');
+    if (step == null || mx == null || step < 0.001 || step > mx || mx > 1) return null;
+    return (step, mx);
+  }
+
+  /// Each "BUY: …dots…" / "شراء: …نقاط…" line becomes one rule on the Parabolic SAR dots (at least N dots on the
+  /// trade's side since the flip, the last N sloping the trade's way). Null when no such line is in the text.
+  static ActiveStrategy? _fromSarLines(String text, {required String name, required String source}) {
+    final lines = text.split(RegExp(r'\r?\n'));
+    final found = <(String, bool, int)>[];
+    for (final l in lines) {
+      final m = _sideLine.firstMatch(l);
+      if (m == null) continue;
+      final n = _dotCount(m.group(2)!);
+      if (n == null) continue;
+      final w = m.group(1)!.toUpperCase();
+      found.add((l.trim(), w == 'BUY' || w == 'CALL' || w == 'شراء', n));
+    }
+    if (found.isEmpty) return null;
+    final sar = _sarSettings(text);
+    final notes = [if (sar != null) 'sar:${sar.$1},${sar.$2}'];
+    final rules = <LiteRule>[];
+    final untestable = <String>[];
+    for (final (t, buy, n) in found) {
+      final c = {'id': buy ? 'sar_trend_up' : 'sar_trend_down', 'dots': n, if (sar != null) 'step': sar.$1, if (sar != null) 'max': sar.$2};
+      try {
+        rules.add(LiteRule(
+            t,
+            cd.validateDefinition({
+              'long': {'all': buy ? [c] : []},
+              'short': {'all': buy ? [] : [c]},
+              'veto': const [],
+              'duration_sec': 60,
+            })));
+      } catch (_) {
+        untestable.add(t);
+      }
+    }
+    return ActiveStrategy(name: name, source: source, text: text, rules: rules, untestable: untestable, notes: notes);
+  }
 
   // ---- documents written in sections: "3. PUT ENTRY CONDITIONS" then "CONDITION 1 – ALLIGATOR" and points ----
 

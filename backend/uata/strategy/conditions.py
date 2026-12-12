@@ -158,6 +158,12 @@ CATALOG: dict[str, dict[str, Any]] = {
                          "ar": "تصحيح 1-{pull} شموع خضراء تحت {ma} {period} الهابط ثم شمعة حمراء (SAR فوق الشموع)",
                          "en": "1-{pull} green candles pull back below a falling {ma} {period}, then a red candle (SAR above)",
                          "fn": lambda fs, i, p: ci.ma_pullback(fs, i, p, False)},
+    "sar_trend_up": {"params": {"dots": 2, **_SAR}, "ar": "{dots} نقاط SAR على الأقل تحت السعر وصاعدة ({step}/{max})",
+                     "en": "at least {dots} SAR dots below price, rising ({step}/{max})",
+                     "fn": lambda fs, i, p: ci.sar_trend(fs, i, p, True)},
+    "sar_trend_down": {"params": {"dots": 2, **_SAR}, "ar": "{dots} نقاط SAR على الأقل فوق السعر وهابطة ({step}/{max})",
+                       "en": "at least {dots} SAR dots above price, falling ({step}/{max})",
+                       "fn": lambda fs, i, p: ci.sar_trend(fs, i, p, False)},
     "fractal_break_up": {"params": {}, "ar": "أغلق السعر فوق آخر فراكتل علوي", "en": "closed above the last high fractal",
                          "fn": lambda fs, i, p: ci.fractal_break(fs, i, True)},
     "fractal_break_down": {"params": {}, "ar": "أغلق السعر تحت آخر فراكتل سفلي", "en": "closed below the last low fractal",
@@ -262,9 +268,10 @@ def validate(cond: dict) -> dict:
 
 
 _RANGES = {"period": (1, 300), "slope": (1, 20), "flip": (0, 10), "within": (1, 30), "trend": (1, 30), "pull": (1, 5),
-           "window": (2, 50), "crosses": (1, 50), "flips": (1, 50), "lookback": (2, 50)}
+           "window": (2, 50), "crosses": (1, 50), "flips": (1, 50), "lookback": (2, 50),
+           "dots": (1, 20)}
 _MA_SAR_IDS = {"ma_retest_up", "ma_retest_down", "ma_pullback_up", "ma_pullback_down", "fractal_room_above",
-               "fractal_room_below", "ma_flat", "sar_choppy", "big_candle", "ma_far"}
+               "fractal_room_below", "ma_flat", "sar_choppy", "big_candle", "ma_far", "sar_trend_up", "sar_trend_down"}
 
 
 def _num(v) -> bool:
