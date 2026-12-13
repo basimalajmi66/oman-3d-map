@@ -3,16 +3,21 @@ package com.uata.uata_app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
  * The trading assistant's Android shell. Besides Flutter it only provides screen capture after the user
- * accepted Android's screen-sharing prompt (see [ScreenCaptureService]). No trading capability.
+ * accepted Android's screen-sharing prompt (see [ScreenCaptureService]) and still frames of a video the user picked
+ * (to read its on-screen text on the device). No trading capability.
  */
 class MainActivity : FlutterActivity() {
     private val requestCode = 7103
@@ -21,6 +26,24 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "uata/video").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "frames" -> {
+                    val path = call.argument<String>("path")
+                    val everyMs = (call.argument<Int>("everyMs") ?: 2000).toLong()
+                    val max = call.argument<Int>("max") ?: 90
+                    if (path == null) {
+                        result.success(null)
+                    } else {
+                        worker.execute {
+                            val out = try { videoFrames(path, everyMs, max) } catch (e: Exception) { null }
+                            runOnUiThread { result.success(out) }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "uata/screen").setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {
@@ -64,6 +87,58 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * One frame every [everyMs] (at most [max]), scaled to at most 1280 px wide and saved as JPEG in the app's cache;
+     * a frame that looks like the previous kept one (same slide) is skipped. Returns [{ms, path}].
+     */
+    private fun videoFrames(path: String, everyMs: Long, max: Int): List<Map<String, Any>> {
+        val dir = File(cacheDir, "uata_frames").apply { deleteRecursively(); mkdirs() }
+        val r = MediaMetadataRetriever()
+        val out = ArrayList<Map<String, Any>>()
+        try {
+            r.setDataSource(path)
+            val duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return out
+            val step = maxOf(everyMs, duration / maxOf(max * 3, 1)) // long videos: fewer, evenly spread frames
+            var prev: IntArray? = null
+            var t = 0L
+            while (t <= duration && out.size < max) {
+                val raw = r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (raw != null) {
+                    val frame = if (raw.width > 1280) {
+                        Bitmap.createScaledBitmap(raw, 1280, raw.height * 1280 / raw.width, true).also { raw.recycle() }
+                    } else raw
+                    val sig = signature(frame)
+                    if (prev == null || difference(prev, sig) > 6) {
+                        val f = File(dir, "f_$t.jpg")
+                        FileOutputStream(f).use { frame.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                        out.add(mapOf("ms" to t, "path" to f.absolutePath))
+                        prev = sig
+                    }
+                    frame.recycle()
+                }
+                t += step
+            }
+        } finally {
+            r.release()
+        }
+        return out
+    }
+
+    /** A 32x18 grey thumbnail: enough to tell one slide from the next. */
+    private fun signature(b: Bitmap): IntArray {
+        val s = Bitmap.createScaledBitmap(b, 32, 18, true)
+        val px = IntArray(32 * 18)
+        s.getPixels(px, 0, 32, 0, 0, 32, 18)
+        s.recycle()
+        return IntArray(px.size) { val c = px[it]; ((c shr 16 and 255) + (c shr 8 and 255) + (c and 255)) / 3 }
+    }
+
+    private fun difference(a: IntArray, b: IntArray): Int {
+        var d = 0
+        for (i in a.indices) d += kotlin.math.abs(a[i] - b[i])
+        return d / a.size
     }
 
     @Deprecated("startActivityForResult is the API MediaProjection uses")

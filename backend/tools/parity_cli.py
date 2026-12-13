@@ -119,6 +119,10 @@ def main() -> None:
                 "rules": [r.to_dict() for r in extract_rules(t, "x")],
                 "features": {k: round(v, 6) for k, v in emb.features(t).items()},
                 "vector": [round(float(x), 6) for x in emb.embed(t)]} for t in req["texts"]]
+    elif op == "kn_infer":
+        from uata.strategy.infer_rules import infer_rules, propose_from_indicators, read_rules
+        out = [{"infer": [r.to_dict() for r in infer_rules(t, "x")], "propose": [r.to_dict() for r in propose_from_indicators(t, "x")],
+                "read": [r.to_dict() for r in read_rules(t, "")]} for t in req["texts"]]
     elif op == "kn_txt":
         from uata.knowledge import extract as kx
         out = [[[c.text, c.location] for c in kx.extract_txt(t.encode("utf-8"))] for t in req["texts"]]

@@ -3,7 +3,7 @@
 /// testable equivalent are listed as untestable.
 library;
 
-import '../knowledge/rules.dart';
+import 'infer_rules.dart';
 import 'translate.dart';
 
 const _arDigits = '٠١٢٣٤٥٦٧٨٩';
@@ -30,7 +30,7 @@ int? durationFromText(String text) {
 
 /// (definition, sentences used, sentences that cannot be tested).
 (Map<String, dynamic>, List<String>, List<String>) strategyFromText(String text, {int defaultDuration = 120}) {
-  final rules = [for (final r in extractRules(text, 'text')) r.toJson()];
+  final rules = [for (final r in readRules(text, 'text')) r.toJson()]; // also sentences without buy/sell words
   final def = translateRules(rules, durationSec: durationFromText(text) ?? defaultDuration);
   final used = (def['translated_rules'] as List).cast<String>();
   final untestable = (def['untestable'] as List).cast<String>();

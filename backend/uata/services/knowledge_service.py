@@ -28,6 +28,7 @@ from uata.db.database import Database, audit, row_to_dict, utcnow
 from uata.knowledge import extract as kx
 from uata.knowledge.retrieval import Retriever
 from uata.knowledge.rules import CandidateRule, conflicts, extract_rules
+from uata.strategy.infer_rules import infer_rules, propose_from_indicators
 from uata.knowledge.textnorm import concepts
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB (videos)
@@ -93,7 +94,7 @@ class KnowledgeService:
 
     # ------------------------------------------------------------ ingestion (Phase 5)
     def _ingest(self, conn, sid: int, chunks: list[kx.Chunk], base_title: str, category: str | None,
-                tags_json: str, now: str, item_type: str = "note") -> dict[str, Any]:
+                tags_json: str, now: str, item_type: str = "note", propose: bool = False) -> dict[str, Any]:
         """Store chunks as items, extract candidate rules, index everything, write the learning report."""
         item_ids, rules = [], []
         for i, ch in enumerate(chunks):
@@ -104,7 +105,10 @@ class KnowledgeService:
                 (sid, item_type, title, ch.text, category, tags_json, ch.location, now, now)).lastrowid
             item_ids.append(iid)
             self.retriever.index_item(conn, iid, f"{title}\n{ch.text}", now)
-            rules.extend(extract_rules(ch.text, ch.location))
+            found = extract_rules(ch.text, ch.location)
+            rules.extend(found + infer_rules(ch.text, ch.location, found))  # also sentences without buy/sell words
+        if not rules and propose:  # a chart picture / video with indicator labels only: a buy and a sell proposal
+            rules = propose_from_indicators("\n".join(ch.text for ch in chunks), chunks[0].location if chunks else "")
 
         approved = [
             {"item_id": r["id"], "text": r["content"], **json.loads(r["rule_json"])}
@@ -260,7 +264,8 @@ class KnowledgeService:
             if error:
                 conn.execute("UPDATE knowledge_sources SET notes=? WHERE id=?", (f"extraction: {error}", sid))
             if chunks:
-                self._ingest(conn, sid, chunks, title or safe_name, category, tags_json, now)
+                self._ingest(conn, sid, chunks, title or safe_name, category, tags_json, now,
+                             propose=kind in ("image", "video"))
             audit(conn, "user", "knowledge.add_file", source_id=sid, kind=kind, size=size, extraction=status)
         return self.get_source(sid)
 

@@ -28,6 +28,9 @@ import 'settings.dart';
 /// Video file path → timed speech (null: recognition failed).
 typedef SpeechToText = Future<List<kx.Cue>?> Function(String videoPath);
 
+/// Video file path → still frames [(ms, JPEG path)] (null: the video cannot be decoded).
+typedef VideoFrames = Future<List<(int, String)>?> Function(String videoPath);
+
 /// Image file bytes (+ extension: jpg / png) → its text (Arabic and English).
 typedef PageOcr = Future<String> Function(Uint8List image, String ext);
 
@@ -53,6 +56,9 @@ class LocalEngine {
 
   /// On-device OCR of whole images (text inside PDFs: scanned pages, pictures); null where unavailable.
   PageOcr? pageOcr;
+
+  /// Still frames of a video (its on-screen text is read with [pageOcr]); null where unavailable.
+  VideoFrames? videoFrames;
   final LocalDb db;
   final SchemaLoader schema;
   late final SettingsStore settings;
@@ -220,7 +226,7 @@ class LocalEngineApi implements EngineApi {
   Future<List<Json>> notices() async => [...engine.notices];
   @override
   Future<Json> capabilities() async => {
-        'engine': 'phone', 'ocr': engine.ocr != null, 'speech_to_text_phone': engine.speech != null, 'ocr_languages': <String>[], 'speech_to_text': false, 'ffmpeg': false,
+        'engine': 'phone', 'ocr': engine.ocr != null, 'speech_to_text_phone': engine.speech != null, 'video_screen_text_phone': engine.videoFrames != null && engine.pageOcr != null, 'ocr_languages': <String>[], 'speech_to_text': false, 'ffmpeg': false,
         'screen_capture': false, 'knowledge': true, 'videos': false, 'backups': true, 'companion': false,
       };
 
@@ -307,23 +313,80 @@ class LocalEngineApi implements EngineApi {
         if (lower.endsWith('.pdf') && bytes.length <= maxUploadBytes) {
           // a book can take seconds to read: never on the UI thread; its images are then read with OCR (on device)
           pre = engine.pageOcr == null ? await _extractPdfInBackground(bytes) : await _pdfWithOcr(bytes, engine.pageOcr!);
-        } else if (const ['.mp4', '.mkv', '.mov', '.avi', '.webm'].any(lower.endsWith) && engine.speech != null &&
+        } else if (const ['.mp4', '.mkv', '.mov', '.avi', '.webm'].any(lower.endsWith) && _canReadVideo &&
             bytes.length <= maxUploadBytes) {
           engine.knowledge.checkNotDuplicate(bytes); // never listen to a video that is already in the library
-          pre = await _transcribeVideo(bytes, lower.substring(lower.lastIndexOf('.')));
+          pre = await _readVideo(bytes, lower.substring(lower.lastIndexOf('.')));
         }
         return engine.knowledge.addFile(file.name, bytes, title: title, category: category, tags: tags, preExtracted: pre);
       });
-  /// UATA Lite: the whole speech of a video as text (on the device), without keeping the video in a library.
+  bool get _canReadVideo => engine.speech != null || (engine.videoFrames != null && engine.pageOcr != null);
+
+  /// UATA Lite: the whole speech of a video and the text written on its screen (on the device), without keeping the
+  /// video in a library.
   Future<String> transcribeVideoText(UploadFile file) => _run(() async {
-        if (engine.speech == null) throw EngineException(501, 'speech recognition is not available on this device');
+        if (!_canReadVideo) throw EngineException(501, 'video reading is not available on this device');
         final bytes = await _allBytes(file);
         final lower = file.name.toLowerCase();
         final dot = lower.lastIndexOf('.');
-        final (chunks, error) = await _transcribeVideo(bytes, dot < 0 ? '.mp4' : lower.substring(dot));
+        final (chunks, error) = await _readVideo(bytes, dot < 0 ? '.mp4' : lower.substring(dot));
         if (error != null) throw EngineException(422, error);
         return chunks.map((c) => c.text).join('\n');
       });
+
+  /// Speech and on-screen text of a video → timed pieces (speech first, then the screen text). An error only when
+  /// neither gave anything: a silent video with text on screen, or a talk without slides, is read.
+  Future<(List<kx.Chunk>, String?)> _readVideo(Uint8List bytes, String ext) async {
+    final tmp = File('${Directory.systemTemp.path}/uata_video_${DateTime.now().microsecondsSinceEpoch}$ext');
+    try {
+      tmp.writeAsBytesSync(bytes, flush: true);
+      final speech = <kx.Chunk>[];
+      String? speechError;
+      if (engine.speech != null) {
+        final cues = await engine.speech!(tmp.path);
+        if (cues == null) {
+          speechError = 'speech recognition failed for this video';
+        } else if (cues.isEmpty) {
+          speechError = 'no speech found in this video';
+        } else {
+          speech.addAll(kx.chunksFromCues(cues));
+        }
+      }
+      final screen = await _screenText(tmp.path);
+      final all = [...speech, ...screen];
+      if (all.isEmpty) return (all, speechError ?? 'no speech or on-screen text found in this video');
+      return (all, null);
+    } finally {
+      try {
+        tmp.deleteSync();
+        File('${tmp.path}.wav').deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  /// The text written on a video's screen: OCR of its still frames; the same text on consecutive frames is kept once.
+  Future<List<kx.Chunk>> _screenText(String videoPath) async {
+    final frames = engine.videoFrames, ocr = engine.pageOcr;
+    if (frames == null || ocr == null) return const [];
+    final shots = await frames(videoPath) ?? const <(int, String)>[];
+    final out = <kx.Chunk>[];
+    var last = '';
+    for (final (ms, path) in shots) {
+      final f = File(path);
+      try {
+        final text = (await ocr(f.readAsBytesSync(), 'jpg')).replaceAll(RegExp(r'[ \t]+'), ' ').trim();
+        if (text.length >= 3 && !screenTextRepeats(last, text)) out.add(kx.Chunk(text, kx.fmtTs(ms)));
+        if (text.length >= 3) last = text;
+      } catch (_) {
+        // an unreadable frame: skip it
+      } finally {
+        try {
+          f.deleteSync();
+        } catch (_) {}
+      }
+    }
+    return out;
+  }
 
   /// UATA Lite: the text written in a picture (a strategy card, a screenshot of notes), Arabic + English OCR.
   Future<String> imageText(UploadFile file) => _run(() async {
@@ -334,22 +397,6 @@ class LocalEngineApi implements EngineApi {
         return (await ocr(bytes, lower.endsWith('.png') ? 'png' : 'jpg')).trim();
       });
 
-  /// Speech of a video → timed pieces (on-device speech recognition; nothing leaves the phone).
-  Future<(List<kx.Chunk>, String?)> _transcribeVideo(Uint8List bytes, String ext) async {
-    final tmp = File('${Directory.systemTemp.path}/uata_video_${DateTime.now().microsecondsSinceEpoch}$ext');
-    try {
-      tmp.writeAsBytesSync(bytes, flush: true);
-      final cues = await engine.speech!(tmp.path);
-      if (cues == null) return (<kx.Chunk>[], 'speech recognition failed for this video');
-      if (cues.isEmpty) return (<kx.Chunk>[], 'no speech found in this video');
-      return (kx.chunksFromCues(cues), null);
-    } finally {
-      try {
-        tmp.deleteSync();
-        File('${tmp.path}.wav').deleteSync();
-      } catch (_) {}
-    }
-  }
 
   @override
   Future<Json> decideItem(int itemId, String decision) => _run(() => engine.knowledge.decideItem(itemId, decision));
@@ -495,4 +542,15 @@ extension Discovery on LocalEngineApi {
     });
     return {...report, 'dataset': {'id': datasetId, 'name': meta['name'], 'timeframe_sec': tf, 'rows': meta['rows']}};
   }
+}
+
+/// True when [next] is the same on-screen text as [prev] (OCR of the same slide varies a little): 80% of its words
+/// were already there.
+bool screenTextRepeats(String prev, String next) {
+  if (prev.isEmpty) return false;
+  if (prev == next) return true;
+  final a = prev.toLowerCase().split(RegExp(r'\s+')).toSet();
+  final b = next.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (b.isEmpty) return true;
+  return b.where(a.contains).length >= 0.8 * b.length;
 }

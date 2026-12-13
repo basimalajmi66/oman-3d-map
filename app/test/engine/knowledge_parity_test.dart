@@ -11,6 +11,7 @@ import 'package:uata_app/engine/knowledge/retrieval.dart';
 import 'package:uata_app/engine/knowledge/rules.dart';
 import 'package:uata_app/engine/knowledge/textnorm.dart';
 import 'package:uata_app/engine/local/local_engine_api.dart';
+import 'package:uata_app/engine/strategy/infer_rules.dart';
 
 import 'parity.dart';
 
@@ -52,6 +53,25 @@ void main() {
       final f = emb.features(t);
       expectSame({for (final e in f.entries) e.key: e.value}, ref['features'], path: 'features $i', tol: 1e-6);
       expectSame(emb.embed(t).toList(), ref['vector'], path: 'vector $i', tol: 2e-6);
+    }
+  }, skip: paritySkip);
+
+  test('rules without buy / sell words (inferred side, stated action without "if", indicator proposals) match', () async {
+    const infer = [
+      'RSI below 30 at support.', 'Price closes above the Ichimoku cloud and the Alligator is up.',
+      'الشمعة الحمراء تحت خط بولينجر السفلي', 'Buy: RSI oversold', 'RSI 14\nAlligator 13, 8, 5\nParabolic SAR 0.02 0.2',
+      'Stochastic crosses down from overbought', 'السعر فوق المتوسط المتحرك والاتجاه صاعد', 'Hello this is a video about trading',
+      'Price above the upper Keltner channel ↓', 'ADX 14', 'Fractal Chaos Bands 3\nCCI 20', 'السوبر ترند أخضر والسعر فوق السحابة',
+      'MACD ▲ and the trend is up; avoid news. Sell when RSI is overbought at resistance.', 'قاع مزدوج عند الدعم',
+      'Stochastic (14, 3, 3) and Bollinger Bands (20, 2) on the chart',
+      ...texts,
+    ];
+    final py = await python({'op': 'kn_infer', 'texts': infer}) as List;
+    for (var k = 0; k < infer.length; k++) {
+      final t = infer[k];
+      expect([for (final r in inferRules(t, 'x')) r.toJson()], py[k]['infer'], reason: 'infer: $t');
+      expect([for (final r in proposeFromIndicators(t, 'x')) r.toJson()], py[k]['propose'], reason: 'propose: $t');
+      expect([for (final r in readRules(t)) r.toJson()], py[k]['read'], reason: 'read: $t');
     }
   }, skip: paritySkip);
 

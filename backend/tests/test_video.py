@@ -57,7 +57,8 @@ def test_analysis_with_subtitles_timestamps_charts_and_rules(video):
     assert st["status"] == "draft" and st["indicators"] == ["rsi"]
     assert [x["time"] for x in st["no_entry_conditions"]] == ["00:16"]
     assert [x["time"] for x in st["exit_conditions"]] == ["00:16"]
-    assert all(x["time"] == "00:04" for x in st["entry_conditions"])
+    # 00:10 "the trend is up, so we only look for buys": a buy read from the condition ("buys" is not the word "buy")
+    assert {x["time"] for x in st["entry_conditions"]} == {"00:04", "00:10 · inferred"}
     assert a["transcript_source"] == "subtitles" and a["warnings"] == []
     assert a["summary"] and all("time" in s for s in a["summary"])
 
@@ -126,7 +127,7 @@ def test_video_upload_flow_pending_until_approved(client, services, video):
     assert page["title"] == "lesson.mp4" and page["summary"] and page["has_subtitles"]
     # every rule carries its exact time, clarity and approval status
     assert all(r["video_timestamp_ms"] is not None and r["location"] for r in page["rules"])
-    assert {r["location"] for r in page["rules"]} == {"00:04", "00:16"}
+    assert {r["location"] for r in page["rules"]} == {"00:04", "00:10", "00:16"}
     assert all(r["status"] == "pending_review" for r in page["items"])
     assert any(i["item_type"] == "example" and "trend up" in i["content"] for i in page["items"])
     assert page["strategy"]["status"] == "draft" and page["strategy"]["source_id"] == src["id"]

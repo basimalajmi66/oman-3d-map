@@ -59,6 +59,10 @@ CONCEPT_MAP: dict[str, dict[str, list[dict]]] = {
     "bears_power": {"long": [{"id": "bears_power_rising"}], "short": [{"id": "bears_power_below_zero"}]},
     "roc": {"long": [{"id": "roc_above"}], "short": [{"id": "roc_below"}]},
     "osma": {"long": [{"id": "osma_above_zero"}], "short": [{"id": "osma_below_zero"}]},
+    "stochastic": {"long": [{"id": "stoch_below", "value": 20}], "short": [{"id": "stoch_above", "value": 80}]},
+    "sar": {"long": [{"id": "sar_bull"}], "short": [{"id": "sar_bear"}]},
+    "adx": {"long": [{"id": "adx_above", "value": 25}], "short": [{"id": "adx_above", "value": 25}]},
+    "fractal": {"long": [{"id": "fractal_break_up"}], "short": [{"id": "fractal_break_down"}]},
     "vortex": {"long": [{"id": "vortex_bull"}], "short": [{"id": "vortex_bear"}]},
     "schaff": {"long": [{"id": "stc_cross_up"}], "short": [{"id": "stc_cross_down"}]},
     "ichimoku": {"long": [{"id": "ichimoku_above_cloud"}], "short": [{"id": "ichimoku_below_cloud"}]},
@@ -75,7 +79,7 @@ UNTESTABLE = {"news", "liquidity", "supply_demand", "volume", "atr", "pin_bar"}
 PATTERN_CONCEPTS = {"double_top", "double_bottom", "head_shoulders", "bull_flag", "ascending_triangle", "gap_retest",
                     "three_white_soldiers", "three_black_crows"}
 SOLDIER_CONCEPTS = {"three_white_soldiers", "three_black_crows"}
-OSC_CONCEPTS = {"cci", "williams_r", "demarker", "schaff"}
+OSC_CONCEPTS = {"cci", "williams_r", "demarker", "schaff", "stochastic"}
 # a named Bollinger setup replaces the plain "Bollinger" (close outside the bands)
 BBW_CONCEPTS = {"bb_width", "squeeze"}
 
@@ -110,6 +114,8 @@ def translate_rules(rules: list[dict], duration_sec: int = 120) -> dict:
             concepts = [c for c in concepts if c not in ("overbought", "oversold")]
         if "supertrend" in concepts or "schaff" in concepts:
             concepts = [c for c in concepts if c != "trend"]
+        if "fractal_chaos" in concepts:  # "Fractal Chaos Bands" is not the plain fractal break
+            concepts = [c for c in concepts if c != "fractal"]
         if BBW_CONCEPTS & set(concepts):
             concepts = [c for c in concepts if c != "bollinger" and not (c == "bb_width" and "squeeze" in concepts)]
         for check, level in (("resistance_check", "resistance"), ("support_check", "support")):

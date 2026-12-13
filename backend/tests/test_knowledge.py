@@ -10,7 +10,8 @@ def test_add_note_is_pending_until_approved(client):
     item = src["items"][0]
     assert item["status"] == "pending_review"
     # visible in normal search, invisible to the engine until approved
-    assert len(client.get("/knowledge/search", params={"q": "ابتلاعية"}).json()) == 1
+    # the note and the buy rule read from it (no "buy" word: the side comes from "support" + "bullish"), both pending
+    assert len(client.get("/knowledge/search", params={"q": "ابتلاعية"}).json()) == 2
     assert client.get("/knowledge/search", params={"q": "ابتلاعية", "approved_only": True}).json() == []
     client.post(f"/knowledge/items/{item['id']}/decision", json={"decision": "approve"})
     hits = client.get("/knowledge/search", params={"q": "ابتلاعية", "approved_only": True}).json()

@@ -10,10 +10,10 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../engine/knowledge/rules.dart';
 import '../engine/knowledge/textnorm.dart' as tn;
 import '../engine/strategy/conditions.dart' as cd;
 import '../engine/strategy/features.dart';
+import '../engine/strategy/infer_rules.dart';
 import '../engine/strategy/po_indicators.dart' as po;
 import '../engine/strategy/translate.dart';
 
@@ -60,7 +60,15 @@ class ActiveStrategy {
     final untestable = <String>[];
     final entries = <(String, Map<String, dynamic>)>[];
     final vetoes = <Map<String, dynamic>>[]; // "do not enter when …" rules filter every entry rule
-    for (final r in extractRules(text, source)) {
+    // the stated rules, then sentences without buy / sell words (side from the condition), and when nothing else is
+    // found a buy and a sell proposal from the indicator names (a chart picture's labels)
+    final read = readRules(text, source);
+    final inferred = read.where((r) => r.location.endsWith(inferredMark)).length;
+    if (inferred > 0) {
+      final proposal = read.every((r) => r.location.endsWith(inferredMark) && RegExp(r'^(buy|sell): ').hasMatch(r.text));
+      notes.add(proposal ? 'proposed:${read.length}' : 'inferred:$inferred');
+    }
+    for (final r in read) {
       final d = translateRules([r.toJson()]);
       final long = (d['long'] as Map)['all'] as List, short = (d['short'] as Map)['all'] as List;
       final veto = d['veto'] as List;
@@ -541,6 +549,14 @@ class ActiveStrategy {
     final k = note.substring(0, i), v = note.substring(i + 1);
     final ar = lang == 'ar';
     switch (k) {
+      case 'inferred':
+        return ar
+            ? 'استُنتج اتجاه $v قاعدة من الشرط نفسه (لم تُكتب فيها كلمة شراء أو بيع) — راجعها قبل الاعتماد'
+            : 'The side of $v rule(s) was inferred from the condition itself (no buy / sell word) — check before approving';
+      case 'proposed':
+        return ar
+            ? 'لا توجد قواعد مكتوبة: هذا اقتراح من المؤشرات الظاهرة بقراءتها المعتادة — ليس قاعدة صاحب الشرح، راجعه قبل الاعتماد'
+            : 'No written rules: this is a proposal from the indicators shown, read the usual way — not the author\'s rule; check before approving';
       case 'set':
         final j = v.indexOf(':');
         return ar ? 'إعداد ${v.substring(0, j)}: ${v.substring(j + 1)}' : '${v.substring(0, j)} settings: ${v.substring(j + 1)}';

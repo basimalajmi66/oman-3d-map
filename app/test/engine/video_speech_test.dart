@@ -67,4 +67,46 @@ void main() {
     await expectLater(api.uploadFile(video('c.mkv')), throwsA(isA<EngineException>()));
     expect(listened, 0); // a duplicate is refused before the slow listening
   });
+
+  test('a silent video with text on its screen: the frames are read (same slide once), rules without buy/sell words', () async {
+    final shots = <String>[];
+    engine.videoFrames = (path) async {
+      expect(File(path).existsSync(), isTrue);
+      final out = <(int, String)>[];
+      for (final (ms, name) in const [(0, 'a'), (2000, 'b'), (8000, 'c')]) {
+        final f = File('${dir.path}/$name.jpg')..writeAsStringSync(name);
+        shots.add(f.path);
+        out.add((ms, f.path));
+      }
+      return out;
+    };
+    final screen = {
+      'a': 'RSI below 30 at support',
+      'b': 'RSI below 30 at support zone', // the same slide, read a little differently
+      'c': 'Price closes above the Ichimoku cloud',
+    };
+    engine.pageOcr = (image, ext) async => screen[String.fromCharCodes(image)]!;
+    engine.speech = (path) async => []; // music only
+    final text = await api.transcribeVideoText(video('silent.mp4'));
+    expect(text, 'RSI below 30 at support\nPrice closes above the Ichimoku cloud');
+    expect(shots.every((p) => !File(p).existsSync()), isTrue); // the frames are removed
+    final src = await api.uploadFile(video('silent2.mp4'));
+    expect(src['extraction_status'], 'done');
+    final rules = (((src['report'] as Map)['extracted'] as Map)['rules'] as List).cast<Map>();
+    expect([for (final r in rules) r['actions']], [
+      ['act_buy'],
+      ['act_buy']
+    ]);
+    expect(rules.first['location'], '00:00 · inferred');
+    expect(rules.last['location'], '00:08 · inferred');
+  });
+
+  test('the same slide read twice by the OCR counts once', () {
+    expect(screenTextRepeats('', 'abc'), isFalse);
+    expect(screenTextRepeats('RSI below 30', 'RSI below 30'), isTrue);
+    expect(screenTextRepeats('RSI below 30 at support', 'rsi below 30 at support zone'), isTrue); // 5 of 6 words
+    expect(screenTextRepeats('RSI below 30', 'RSI below 30 then buy the next candle'), isFalse);
+    expect(screenTextRepeats('RSI below 30 at support zone now', 'RSI below 30 at support zone'), isTrue);
+    expect(screenTextRepeats('RSI below 30', 'Ichimoku cloud above'), isFalse);
+  });
 }

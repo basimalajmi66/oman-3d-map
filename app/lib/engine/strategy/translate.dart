@@ -192,6 +192,22 @@ const conceptMap = <String, Map<String, List<Map<String, dynamic>>>>{
     'long': [{'id': 'osma_above_zero'}],
     'short': [{'id': 'osma_below_zero'}]
   },
+  'stochastic': {
+    'long': [{'id': 'stoch_below', 'value': 20}],
+    'short': [{'id': 'stoch_above', 'value': 80}]
+  },
+  'sar': {
+    'long': [{'id': 'sar_bull'}],
+    'short': [{'id': 'sar_bear'}]
+  },
+  'adx': {
+    'long': [{'id': 'adx_above', 'value': 25}],
+    'short': [{'id': 'adx_above', 'value': 25}]
+  },
+  'fractal': {
+    'long': [{'id': 'fractal_break_up'}],
+    'short': [{'id': 'fractal_break_down'}]
+  },
   'vortex': {
     'long': [{'id': 'vortex_bull'}],
     'short': [{'id': 'vortex_bear'}]
@@ -261,10 +277,11 @@ Map<String, dynamic> translateRules(List<Map<String, dynamic>> rules, {int durat
       if (concepts.contains(specific)) concepts = [for (final c in concepts) if (c != generic) c];
     }
     // an oscillator named with "overbought / oversold" means ITS levels, not RSI's; "SuperTrend" is not "the trend"
-    if (concepts.any(const {'cci', 'williams_r', 'demarker', 'schaff'}.contains)) {
+    if (concepts.any(const {'cci', 'williams_r', 'demarker', 'schaff', 'stochastic'}.contains)) {
       concepts = [for (final c in concepts) if (c != 'overbought' && c != 'oversold') c];
     }
     if (concepts.contains('supertrend') || concepts.contains('schaff')) concepts = [for (final c in concepts) if (c != 'trend') c];
+    if (concepts.contains('fractal_chaos')) concepts = [for (final c in concepts) if (c != 'fractal') c]; // not the plain fractal break
     // a named Bollinger setup replaces the plain "Bollinger" (close outside the bands)
     if (concepts.contains('bb_width') || concepts.contains('squeeze')) {
       final sq = concepts.contains('squeeze');

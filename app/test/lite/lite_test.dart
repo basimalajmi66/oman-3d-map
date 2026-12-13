@@ -225,6 +225,28 @@ CONDITION 3 – MACD
     expect(bad.notes, isEmpty);
   });
 
+  test('texts and pictures without buy / sell words: the side from the condition, or a proposal from the indicators', () {
+    List conds(ActiveStrategy s, int k, String side) => (s.rules[k].definition[side] as Map)['all'] as List;
+    final s = ActiveStrategy.fromText('السعر فوق سحابة إيشيموكو.\nالسعر تحت سحابة إيشيموكو.', name: 'i', source: 'image');
+    expect(s.rules, hasLength(2));
+    expect(conds(s, 0, 'long'), [
+      {'id': 'ichimoku_above_cloud', 'tenkan': 9, 'kijun': 26, 'senkou': 52}
+    ]);
+    expect(conds(s, 1, 'short'), [
+      {'id': 'ichimoku_below_cloud', 'tenkan': 9, 'kijun': 26, 'senkou': 52}
+    ]);
+    expect(s.notes, ['inferred:2']);
+    expect(ActiveStrategy.describeNote('inferred:2', 'ar'), contains('استُنتج اتجاه 2 قاعدة'));
+    // a chart picture whose only text is the indicator labels (with their settings)
+    final p = ActiveStrategy.fromText('AUD/NZD OTC\nAlligator (13, 8, 5)\nParabolic SAR', name: 'p', source: 'image');
+    expect(p.rules, hasLength(2));
+    expect(conds(p, 0, 'long').map((c) => c['id']), ['alligator_up', 'sar_bull']);
+    expect(conds(p, 1, 'short').map((c) => c['id']), ['alligator_down', 'sar_bear']);
+    expect(p.notes, contains('proposed:2'));
+    // nothing to read: no rule
+    expect(ActiveStrategy.fromText('Welcome to my channel', name: 'n', source: 'video').usable, isFalse);
+  });
+
   test('batch 3 indicators and the built-in indicators with the settings written in the text', () {
     List conds(ActiveStrategy s, int k, String side) => (s.rules[k].definition[side] as Map)['all'] as List;
     final ic = ActiveStrategy.fromText('Ichimoku (7, 22, 44)\nBuy when the price closes above the Ichimoku cloud. Sell below the Ichimoku cloud.',
@@ -232,7 +254,7 @@ CONDITION 3 – MACD
     expect(conds(ic, 0, 'long'), [
       {'id': 'ichimoku_above_cloud', 'tenkan': 7, 'kijun': 22, 'senkou': 44}
     ]);
-    expect(ic.notes, ['set:Ichimoku:7, 22, 44']);
+    expect(ic.notes, ['set:Ichimoku:7, 22, 44', 'inferred:1']); // "Sell below the cloud." has no "when"
     final v = ActiveStrategy.fromText('مؤشر الدوامة الفترة 21\nإذا كان مؤشر الدوامة صاعداً فاشترِ.', name: 'v', source: 'text');
     expect(conds(v, 0, 'long'), [
       {'id': 'vortex_bull', 'period': 21}

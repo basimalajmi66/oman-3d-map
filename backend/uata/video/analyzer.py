@@ -29,6 +29,7 @@ import numpy as np
 
 from uata.analysis.engine import analyze_reading
 from uata.knowledge.rules import extract_rules
+from uata.strategy.infer_rules import infer_rules, propose_from_indicators
 from uata.knowledge.textnorm import concepts, normalize
 from uata.video.transcript import Segment
 from uata.vision import axis
@@ -201,9 +202,16 @@ class VideoAnalyzer:
             all_concepts.update(c for c in concepts(t.text) if not c.startswith("act_"))
             # OCR returns visual lines: a sentence can wrap across them on a slide
             text = t.text.replace("\n", " ") if t.kind == "screen_text" else t.text
-            for r in extract_rules(text, fmt_ts(t.start_ms)):
+            found = extract_rules(text, fmt_ts(t.start_ms))
+            for r in found + infer_rules(text, fmt_ts(t.start_ms), found):  # also sentences without buy/sell words
                 d = r.to_dict()
                 d.update(start_ms=t.start_ms, kind=t.kind, clarity=t.clarity)
+                rules.append(d)
+        if not rules and timeline:  # indicator names only (e.g. chart labels on screen): a buy and a sell proposal
+            first = timeline[0]
+            for r in propose_from_indicators("\n".join(t.text for t in timeline), fmt_ts(first.start_ms)):
+                d = r.to_dict()
+                d.update(start_ms=first.start_ms, kind=first.kind, clarity=first.clarity)
                 rules.append(d)
         for c in charts:
             all_concepts.update(c.get("concepts", []))

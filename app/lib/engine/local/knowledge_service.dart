@@ -17,6 +17,7 @@ import '../knowledge/extract.dart' as kx;
 import '../knowledge/retrieval.dart';
 import '../knowledge/rules.dart';
 import '../knowledge/textnorm.dart';
+import '../strategy/infer_rules.dart';
 import 'db.dart';
 import 'services.dart' show badRequest;
 
@@ -40,7 +41,7 @@ class KnowledgeService {
 
   Map<String, dynamic> _ingest(Database conn, int sid, List<kx.Chunk> chunks, String baseTitle, String? category,
       String tagsJson, String now,
-      {String itemType = 'note'}) {
+      {String itemType = 'note', bool propose = false}) {
     final itemIds = <int>[];
     final rules = <CandidateRule>[];
     for (final ch in chunks) {
@@ -52,7 +53,12 @@ class KnowledgeService {
       final iid = conn.lastInsertRowId;
       itemIds.add(iid);
       retriever.indexItem(conn, iid, '$title\n${ch.text}', now);
-      rules.addAll(extractRules(ch.text, ch.location));
+      final found = extractRules(ch.text, ch.location);
+      rules.addAll([...found, ...inferRules(ch.text, ch.location, found)]); // also sentences without buy/sell words
+    }
+    if (rules.isEmpty && propose) {
+      // a chart picture / video with indicator labels only: a buy and a sell proposal
+      rules.addAll(proposeFromIndicators([for (final ch in chunks) ch.text].join('\n'), chunks.isEmpty ? '' : chunks.first.location));
     }
     final approved = [
       for (final r in conn.select("SELECT id, content, rule_json FROM knowledge_items WHERE status='approved' AND rule_json IS NOT NULL"))
@@ -206,7 +212,7 @@ class KnowledgeService {
         d.execute('UPDATE knowledge_sources SET notes=? WHERE id=?',
             ['$kind files are kept here; their content is extracted by the computer app (connect or restore a backup there)', sid]);
       }
-      if (chunks.isNotEmpty) _ingest(d, sid, chunks, title ?? safeName, category, tagsJson, now);
+      if (chunks.isNotEmpty) _ingest(d, sid, chunks, title ?? safeName, category, tagsJson, now, propose: kind == 'image' || kind == 'video');
       audit(d, 'user', 'knowledge.add_file', {'source_id': sid, 'kind': kind, 'size': data.length, 'extraction': status});
       return sid;
     });
