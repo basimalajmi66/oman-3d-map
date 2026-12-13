@@ -16,6 +16,15 @@ const patternNames = [
 ];
 
 double _n(Object? v) => (v as num).toDouble();
+int _i(Object? v) => (v as num).toInt();
+
+bool _lt(List<double> x, int i, double v) => !x[i].isNaN && x[i] < v;
+bool _gt(List<double> x, int i, double v) => !x[i].isNaN && x[i] > v;
+
+bool _di((List<double>, List<double>, List<double>) a, int i, bool bull) {
+  final (_, pdi, mdi) = a;
+  return !pdi[i].isNaN && (bull ? pdi[i] > mdi[i] : mdi[i] > pdi[i]);
+}
 
 bool _near(FeatureSet fs, int i, String kind, double atrMult) {
   final a = fs.atr[i];
@@ -74,9 +83,9 @@ class CondSpec {
 
 final Map<String, CondSpec> catalog = {
   'rsi_below': CondSpec({'value': 30}, 'RSI أقل من {value}', 'RSI below {value}',
-      (fs, i, p) => !fs.rsi[i].isNaN && fs.rsi[i] < _n(p['value'])),
+      (fs, i, p) => _lt(po.rsiS(fs, p), i, _n(p['value']))),
   'rsi_above': CondSpec({'value': 70}, 'RSI أعلى من {value}', 'RSI above {value}',
-      (fs, i, p) => !fs.rsi[i].isNaN && fs.rsi[i] > _n(p['value'])),
+      (fs, i, p) => _gt(po.rsiS(fs, p), i, _n(p['value']))),
   'macd_cross_up': CondSpec({}, 'تقاطع MACD صاعد', 'MACD bullish cross',
       (fs, i, p) => i > 0 && fs.macdHist[i - 1] <= 0 && 0 < fs.macdHist[i]),
   'macd_cross_down': CondSpec({}, 'تقاطع MACD هابط', 'MACD bearish cross',
@@ -91,8 +100,8 @@ final Map<String, CondSpec> catalog = {
       (fs, i, p) => fs.ema[9]![i] > fs.ema[21]![i] && fs.ema[21]![i] > fs.ema[50]![i]),
   'ema_bear_alignment': CondSpec({}, 'EMA 9 < 21 < 50', 'EMA 9 < 21 < 50',
       (fs, i, p) => fs.ema[9]![i] < fs.ema[21]![i] && fs.ema[21]![i] < fs.ema[50]![i]),
-  'bb_below_lower': CondSpec({}, 'الإغلاق تحت بولينجر السفلي', 'close below lower Bollinger', (fs, i, p) => fs.c[i] < fs.bbLo[i]),
-  'bb_above_upper': CondSpec({}, 'الإغلاق فوق بولينجر العلوي', 'close above upper Bollinger', (fs, i, p) => fs.c[i] > fs.bbHi[i]),
+  'bb_below_lower': CondSpec({}, 'الإغلاق تحت بولينجر السفلي', 'close below lower Bollinger', (fs, i, p) => fs.c[i] < po.bbS(fs, p).$1[i]),
+  'bb_above_upper': CondSpec({}, 'الإغلاق فوق بولينجر العلوي', 'close above upper Bollinger', (fs, i, p) => fs.c[i] > po.bbS(fs, p).$2[i]),
   'trend_up': CondSpec({}, 'اتجاه صاعد', 'uptrend', (fs, i, p) => fs.trend(i) == 'up'),
   'trend_down': CondSpec({}, 'اتجاه هابط', 'downtrend', (fs, i, p) => fs.trend(i) == 'down'),
   'trend_sideways': CondSpec({}, 'سوق عرضي', 'sideways', (fs, i, p) => fs.trend(i) == 'sideways'),
@@ -126,8 +135,8 @@ final Map<String, CondSpec> catalog = {
       'at least {dots} SAR dots below price, rising ({step}/{max})', (fs, i, p) => ci.sarTrend(fs, i, p, true)),
   'sar_trend_down': CondSpec({'dots': 2, ..._sar}, '{dots} نقاط SAR على الأقل فوق السعر وهابطة ({step}/{max})',
       'at least {dots} SAR dots above price, falling ({step}/{max})', (fs, i, p) => ci.sarTrend(fs, i, p, false)),
-  'fractal_break_up': CondSpec({}, 'أغلق السعر فوق آخر فراكتل علوي', 'closed above the last high fractal', (fs, i, p) => ci.fractalBreak(fs, i, true)),
-  'fractal_break_down': CondSpec({}, 'أغلق السعر تحت آخر فراكتل سفلي', 'closed below the last low fractal', (fs, i, p) => ci.fractalBreak(fs, i, false)),
+  'fractal_break_up': CondSpec({}, 'أغلق السعر فوق آخر فراكتل علوي', 'closed above the last high fractal', (fs, i, p) => ci.fractalBreak(fs, i, true, _i(p['period'] ?? 2))),
+  'fractal_break_down': CondSpec({}, 'أغلق السعر تحت آخر فراكتل سفلي', 'closed below the last low fractal', (fs, i, p) => ci.fractalBreak(fs, i, false, _i(p['period'] ?? 2))),
   'fractal_room_above': CondSpec({'atr': 0.5}, 'لا فراكتل علوي خلال {atr} ATR فوق السعر', 'no high fractal within {atr} ATR above',
       (fs, i, p) => ci.fractalRoom(fs, i, p, true)),
   'fractal_room_below': CondSpec({'atr': 0.5}, 'لا فراكتل سفلي خلال {atr} ATR تحت السعر', 'no low fractal within {atr} ATR below',
@@ -157,19 +166,19 @@ final Map<String, CondSpec> catalog = {
   'bullish_candle': CondSpec({}, 'شمعة صاعدة', 'bullish candle', (fs, i, p) => fs.c[i] > fs.o[i]),
   'bearish_candle': CondSpec({}, 'شمعة هابطة', 'bearish candle', (fs, i, p) => fs.c[i] < fs.o[i]),
   'stoch_below': CondSpec({'value': 20}, 'ستوكاستيك أقل من {value}', 'Stochastic below {value}',
-      (fs, i, p) => !fs.stochK[i].isNaN && fs.stochK[i] < _n(p['value'])),
+      (fs, i, p) => _lt(po.stochS(fs, p).$1, i, _n(p['value']))),
   'stoch_above': CondSpec({'value': 80}, 'ستوكاستيك أعلى من {value}', 'Stochastic above {value}',
-      (fs, i, p) => !fs.stochK[i].isNaN && fs.stochK[i] > _n(p['value'])),
+      (fs, i, p) => _gt(po.stochS(fs, p).$1, i, _n(p['value']))),
   'stoch_cross_up': CondSpec({}, 'تقاطع ستوكاستيك صاعد', 'Stochastic bullish cross',
-      (fs, i, p) => _cross(fs.stochK, fs.stochD, i, true)),
+      (fs, i, p) => _cross(po.stochS(fs, p).$1, po.stochS(fs, p).$2, i, true)),
   'stoch_cross_down': CondSpec({}, 'تقاطع ستوكاستيك هابط', 'Stochastic bearish cross',
-      (fs, i, p) => _cross(fs.stochK, fs.stochD, i, false)),
+      (fs, i, p) => _cross(po.stochS(fs, p).$1, po.stochS(fs, p).$2, i, false)),
   'adx_above': CondSpec({'value': 25}, 'ADX أعلى من {value} (اتجاه قوي)', 'ADX above {value} (strong trend)',
-      (fs, i, p) => !fs.adx[i].isNaN && fs.adx[i] > _n(p['value'])),
+      (fs, i, p) => _gt(po.adxS(fs, p).$1, i, _n(p['value']))),
   'adx_below': CondSpec({'value': 20}, 'ADX أقل من {value} (لا اتجاه)', 'ADX below {value} (no trend)',
-      (fs, i, p) => !fs.adx[i].isNaN && fs.adx[i] < _n(p['value'])),
-  'di_bull': CondSpec({}, '+DI فوق -DI', '+DI above -DI', (fs, i, p) => !fs.pdi[i].isNaN && fs.pdi[i] > fs.mdi[i]),
-  'di_bear': CondSpec({}, '-DI فوق +DI', '-DI above +DI', (fs, i, p) => !fs.pdi[i].isNaN && fs.mdi[i] > fs.pdi[i]),
+      (fs, i, p) => _lt(po.adxS(fs, p).$1, i, _n(p['value']))),
+  'di_bull': CondSpec({}, '+DI فوق -DI', '+DI above -DI', (fs, i, p) => _di(po.adxS(fs, p), i, true)),
+  'di_bear': CondSpec({}, '-DI فوق +DI', '-DI above +DI', (fs, i, p) => _di(po.adxS(fs, p), i, false)),
   'sar_bull': CondSpec({}, 'Parabolic SAR تحت السعر', 'Parabolic SAR below price', (fs, i, p) => fs.sarDir[i] == 1.0),
   'sar_bear': CondSpec({}, 'Parabolic SAR فوق السعر', 'Parabolic SAR above price', (fs, i, p) => fs.sarDir[i] == -1.0),
   'sar_flip_up': CondSpec({}, 'انقلاب SAR للأعلى', 'SAR flips up',
@@ -205,7 +214,8 @@ Cond validate(Map cond) {
   final spec = catalog[cid];
   if (spec == null) throw StrategyError("unknown condition '$cid'");
   final params = {...spec.params, for (final e in cond.entries) if (e.key != 'id') e.key as String: e.value};
-  final unknown = params.keys.toSet().difference(spec.params.keys.toSet()).toList()..sort();
+  final unknown = params.keys.toSet().difference(spec.params.keys.toSet()).difference((po.optional[cid] ?? const {}).keys.toSet()).toList()
+    ..sort();
   if (unknown.isNotEmpty) throw StrategyError('unknown parameters for $cid: $unknown');
   if (cid == 'pattern' && !patternNames.contains(params['name'])) throw StrategyError("unknown pattern '${params['name']}'");
   if (cid == 'chart_pattern' && !chartPatternNames.contains(params['name'])) {
@@ -236,7 +246,7 @@ Cond validate(Map cond) {
     throw StrategyError('MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10');
   }
   _checkMaSar(cid, params);
-  final poError = po.poCheck(cid, params);
+  final poError = po.poCheck(cid, params) ?? po.checkOptional(cid, params);
   if (poError != null) throw StrategyError(poError);
   if ((cid == 'candle_streak_up' || cid == 'candle_streak_down') && !const [2, 3, 4, 5, 6].contains(params['n'])) {
     throw StrategyError('candle streak length must be 2..6');
@@ -280,7 +290,7 @@ String describe(Cond cond, [String lang = 'en']) {
   for (final e in cond.entries) {
     if (e.key != 'id') tpl = tpl.replaceAll('{${e.key}}', '${e.value}');
   }
-  return tpl;
+  return tpl + po.optionalSuffix(cond);
 }
 
 const _ranges = {

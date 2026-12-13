@@ -53,3 +53,48 @@ def test_cci_is_zero_on_a_flat_market_and_settings_are_checked():
     with pytest.raises(ValueError):
         cd.validate({"id": "supertrend_up", "mult": 0})
     assert cd.describe(cd.validate({"id": "keltner_below"}), "ar") == "إغلاق تحت قناة كيلتنر (20، 2.0)"
+
+
+def _walk(n=300, seed=4):
+    r = np.random.default_rng(seed)
+    return list(100 + np.cumsum(r.normal(0, 0.4, n)))
+
+
+def test_batch3_never_look_ahead():
+    """Each new series computed on the first k candles equals the full-history series on those candles."""
+    c = _walk()
+    full, part = _fs(c), _fs(c[:200])
+    series = {
+        "vortex": lambda fs: po.vortex(fs, 14)[0], "stc": lambda fs: po.schaff(fs, 23, 50, 10),
+        "cloud": lambda fs: po.ichimoku(fs, 9, 26, 52)[2], "zigzag": lambda fs: po.zigzag(fs, 12, 3),
+        "fcb": lambda fs: po.chaos_bands(fs, 3)[0], "bbw": lambda fs: po.bb_width(fs, 20, 2.0),
+    }
+    for name, f in series.items():
+        a, b = f(full)[:200], f(part)
+        assert all((math.isnan(x) and math.isnan(y)) or x == y for x, y in zip(a, b)), name
+
+
+def test_batch3_values_by_hand():
+    fs = _fs(list(range(100, 200)))  # the cloud needs senkou 52 + kijun 26 candles
+    vp, vm = po.vortex(fs, 14)
+    assert vp[-1] > 1 > vm[-1]  # a steady rise: VI+ above VI-
+    assert cd.holds(fs, fs.n - 1, cd.validate({"id": "ichimoku_above_cloud"}))
+    assert po.zigzag(fs, 12, 3)[-1] != -1.0  # no confirmed top in a straight rise
+    w = po.bb_width(_fs([100.0] * 30, spread=0), 20, 2.0)
+    assert w[-1] == 0.0
+    assert po.pivots(fs, 2) == (fs.piv_hi, fs.piv_lo)  # k = 2 is the FeatureSet's own fractal
+
+
+def test_optional_settings_of_builtin_indicators():
+    c = _walk(seed=7)
+    fs = _fs(c)
+    plain, same = cd.validate({"id": "rsi_below"}), cd.validate({"id": "rsi_below", "period": 14})
+    assert plain == {"id": "rsi_below", "value": 30}  # nothing added when no setting is written
+    assert [cd.holds(fs, i, plain) for i in range(fs.n)] == [cd.holds(fs, i, same) for i in range(fs.n)]
+    assert cd.describe(cd.validate({"id": "di_bull", "period": 7}), "ar") == "+DI فوق -DI (period 7)"
+    with pytest.raises(ValueError):
+        cd.validate({"id": "fractal_break_up", "period": 11})
+    with pytest.raises(ValueError):
+        cd.validate({"id": "ichimoku_above_cloud", "tenkan": 30})
+    with pytest.raises(ValueError):
+        cd.validate({"id": "macd_cross_up", "period": 5})  # optional settings exist only where listed

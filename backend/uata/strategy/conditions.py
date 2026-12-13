@@ -78,11 +78,24 @@ _MA = {"ma": "ema", "period": 20}
 _SAR = {"step": 0.02, "max": 0.2}
 _ALLIGATOR = {"jaw": 13, "jaw_shift": 8, "teeth": 8, "teeth_shift": 5, "lips": 5, "lips_shift": 3}
 
+def _lt(x, i: int, v: float) -> bool:
+    return not _nan(x[i]) and x[i] < v
+
+
+def _gt(x, i: int, v: float) -> bool:
+    return not _nan(x[i]) and x[i] > v
+
+
+def _di(a: tuple, i: int, bull: bool) -> bool:
+    _, pdi, mdi = a
+    return not _nan(pdi[i]) and (pdi[i] > mdi[i] if bull else mdi[i] > pdi[i])
+
+
 CATALOG: dict[str, dict[str, Any]] = {
     "rsi_below": {"params": {"value": 30}, "ar": "RSI أقل من {value}", "en": "RSI below {value}",
-                  "fn": lambda fs, i, p: not _nan(fs.rsi[i]) and fs.rsi[i] < p["value"]},
+                  "fn": lambda fs, i, p: _lt(po.rsi_s(fs, p), i, p["value"])},
     "rsi_above": {"params": {"value": 70}, "ar": "RSI أعلى من {value}", "en": "RSI above {value}",
-                  "fn": lambda fs, i, p: not _nan(fs.rsi[i]) and fs.rsi[i] > p["value"]},
+                  "fn": lambda fs, i, p: _gt(po.rsi_s(fs, p), i, p["value"])},
     "macd_cross_up": {"params": {}, "ar": "تقاطع MACD صاعد", "en": "MACD bullish cross",
                       "fn": lambda fs, i, p: i > 0 and fs.macd_hist[i - 1] <= 0 < fs.macd_hist[i]},
     "macd_cross_down": {"params": {}, "ar": "تقاطع MACD هابط", "en": "MACD bearish cross",
@@ -100,9 +113,9 @@ CATALOG: dict[str, dict[str, Any]] = {
     "ema_bear_alignment": {"params": {}, "ar": "EMA 9 < 21 < 50", "en": "EMA 9 < 21 < 50",
                            "fn": lambda fs, i, p: fs.ema[9][i] < fs.ema[21][i] < fs.ema[50][i]},
     "bb_below_lower": {"params": {}, "ar": "الإغلاق تحت بولينجر السفلي", "en": "close below lower Bollinger",
-                       "fn": lambda fs, i, p: fs.c[i] < fs.bb_lo[i]},
+                       "fn": lambda fs, i, p: fs.c[i] < po.bb_s(fs, p)[0][i]},
     "bb_above_upper": {"params": {}, "ar": "الإغلاق فوق بولينجر العلوي", "en": "close above upper Bollinger",
-                       "fn": lambda fs, i, p: fs.c[i] > fs.bb_hi[i]},
+                       "fn": lambda fs, i, p: fs.c[i] > po.bb_s(fs, p)[1][i]},
     "trend_up": {"params": {}, "ar": "اتجاه صاعد", "en": "uptrend", "fn": lambda fs, i, p: fs.trend(i) == "up"},
     "trend_down": {"params": {}, "ar": "اتجاه هابط", "en": "downtrend", "fn": lambda fs, i, p: fs.trend(i) == "down"},
     "trend_sideways": {"params": {}, "ar": "سوق عرضي", "en": "sideways",
@@ -166,9 +179,9 @@ CATALOG: dict[str, dict[str, Any]] = {
                        "en": "at least {dots} SAR dots above price, falling ({step}/{max})",
                        "fn": lambda fs, i, p: ci.sar_trend(fs, i, p, False)},
     "fractal_break_up": {"params": {}, "ar": "أغلق السعر فوق آخر فراكتل علوي", "en": "closed above the last high fractal",
-                         "fn": lambda fs, i, p: ci.fractal_break(fs, i, True)},
+                         "fn": lambda fs, i, p: ci.fractal_break(fs, i, True, p.get("period", 2))},
     "fractal_break_down": {"params": {}, "ar": "أغلق السعر تحت آخر فراكتل سفلي", "en": "closed below the last low fractal",
-                           "fn": lambda fs, i, p: ci.fractal_break(fs, i, False)},
+                           "fn": lambda fs, i, p: ci.fractal_break(fs, i, False, p.get("period", 2))},
     "fractal_room_above": {"params": {"atr": 0.5}, "ar": "لا فراكتل علوي خلال {atr} ATR فوق السعر",
                            "en": "no high fractal within {atr} ATR above", "fn": lambda fs, i, p: ci.fractal_room(fs, i, p, True)},
     "fractal_room_below": {"params": {"atr": 0.5}, "ar": "لا فراكتل سفلي خلال {atr} ATR تحت السعر",
@@ -188,21 +201,21 @@ CATALOG: dict[str, dict[str, Any]] = {
     "bullish_candle": {"params": {}, "ar": "شمعة صاعدة", "en": "bullish candle", "fn": lambda fs, i, p: fs.c[i] > fs.o[i]},
     "bearish_candle": {"params": {}, "ar": "شمعة هابطة", "en": "bearish candle", "fn": lambda fs, i, p: fs.c[i] < fs.o[i]},
     "stoch_below": {"params": {"value": 20}, "ar": "ستوكاستيك أقل من {value}", "en": "Stochastic below {value}",
-                    "fn": lambda fs, i, p: not _nan(fs.stoch_k[i]) and fs.stoch_k[i] < p["value"]},
+                    "fn": lambda fs, i, p: _lt(po.stoch_s(fs, p)[0], i, p["value"])},
     "stoch_above": {"params": {"value": 80}, "ar": "ستوكاستيك أعلى من {value}", "en": "Stochastic above {value}",
-                    "fn": lambda fs, i, p: not _nan(fs.stoch_k[i]) and fs.stoch_k[i] > p["value"]},
+                    "fn": lambda fs, i, p: _gt(po.stoch_s(fs, p)[0], i, p["value"])},
     "stoch_cross_up": {"params": {}, "ar": "تقاطع ستوكاستيك صاعد", "en": "Stochastic bullish cross",
-                       "fn": lambda fs, i, p: _cross(fs.stoch_k, fs.stoch_d, i, True)},
+                       "fn": lambda fs, i, p: _cross(*po.stoch_s(fs, p), i, True)},
     "stoch_cross_down": {"params": {}, "ar": "تقاطع ستوكاستيك هابط", "en": "Stochastic bearish cross",
-                         "fn": lambda fs, i, p: _cross(fs.stoch_k, fs.stoch_d, i, False)},
+                         "fn": lambda fs, i, p: _cross(*po.stoch_s(fs, p), i, False)},
     "adx_above": {"params": {"value": 25}, "ar": "ADX أعلى من {value} (اتجاه قوي)", "en": "ADX above {value} (strong trend)",
-                  "fn": lambda fs, i, p: not _nan(fs.adx[i]) and fs.adx[i] > p["value"]},
+                  "fn": lambda fs, i, p: _gt(po.adx_s(fs, p)[0], i, p["value"])},
     "adx_below": {"params": {"value": 20}, "ar": "ADX أقل من {value} (لا اتجاه)", "en": "ADX below {value} (no trend)",
-                  "fn": lambda fs, i, p: not _nan(fs.adx[i]) and fs.adx[i] < p["value"]},
+                  "fn": lambda fs, i, p: _lt(po.adx_s(fs, p)[0], i, p["value"])},
     "di_bull": {"params": {}, "ar": "+DI فوق -DI", "en": "+DI above -DI",
-                "fn": lambda fs, i, p: not _nan(fs.pdi[i]) and fs.pdi[i] > fs.mdi[i]},
+                "fn": lambda fs, i, p: _di(po.adx_s(fs, p), i, True)},
     "di_bear": {"params": {}, "ar": "-DI فوق +DI", "en": "-DI above +DI",
-                "fn": lambda fs, i, p: not _nan(fs.pdi[i]) and fs.mdi[i] > fs.pdi[i]},
+                "fn": lambda fs, i, p: _di(po.adx_s(fs, p), i, False)},
     "sar_bull": {"params": {}, "ar": "Parabolic SAR تحت السعر", "en": "Parabolic SAR below price",
                  "fn": lambda fs, i, p: fs.sar_dir[i] == 1.0},
     "sar_bear": {"params": {}, "ar": "Parabolic SAR فوق السعر", "en": "Parabolic SAR above price",
@@ -238,7 +251,7 @@ def validate(cond: dict) -> dict:
     if cid not in CATALOG:
         raise ValueError(f"unknown condition '{cid}'")
     params = {**CATALOG[cid]["params"], **{k: v for k, v in cond.items() if k != "id"}}
-    unknown = set(params) - set(CATALOG[cid]["params"])
+    unknown = set(params) - set(CATALOG[cid]["params"]) - set(po.OPTIONAL.get(cid, {}))
     if unknown:
         raise ValueError(f"unknown parameters for {cid}: {sorted(unknown)}")
     if cid == "pattern" and params["name"] not in PATTERNS:
@@ -266,6 +279,7 @@ def validate(cond: dict) -> dict:
         raise ValueError("MACD needs 1 <= fast < slow <= 300, signal 1..100, within 1..10")
     _check_ma_sar(cid, params)
     po.check(cid, params)
+    po.check_optional(cid, params)
     if cid in ("candle_streak_up", "candle_streak_down") and params["n"] not in (2, 3, 4, 5, 6):
         raise ValueError("candle streak length must be 2..6")
     return {"id": cid, **params}
@@ -318,7 +332,7 @@ def holds(fs: FeatureSet, i: int, cond: dict) -> bool:
 
 def describe(cond: dict, lang: str = "en") -> str:
     tpl = CATALOG[cond["id"]][lang]
-    return tpl.format(**{k: v for k, v in cond.items() if k != "id"})
+    return tpl.format(**{k: v for k, v in cond.items() if k != "id"}) + po.optional_suffix(cond)
 
 
 EXPENSIVE = {"near_support": 3, "near_resistance": 3, "breakout_up": 3, "breakdown": 3, "pattern": 2, "chart_pattern": 3, "room_above": 3, "room_below": 3,

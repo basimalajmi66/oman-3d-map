@@ -14,6 +14,7 @@ import '../engine/knowledge/rules.dart';
 import '../engine/knowledge/textnorm.dart' as tn;
 import '../engine/strategy/conditions.dart' as cd;
 import '../engine/strategy/features.dart';
+import '../engine/strategy/po_indicators.dart' as po;
 import '../engine/strategy/translate.dart';
 
 class LiteRule {
@@ -260,8 +261,9 @@ class ActiveStrategy {
         d = {'veto': const []};
         conds = [
           ...setup,
-          if (room != null) {'id': buy ? 'fractal_room_above' : 'fractal_room_below', 'atr': room['atr']},
-          if (fractalConfirm) {'id': buy ? 'fractal_break_up' : 'fractal_break_down'},
+          if (room != null)
+            {'id': buy ? 'fractal_room_above' : 'fractal_room_below', 'atr': room['atr'], ...?params[buy ? 'fractal_room_above' : 'fractal_room_below']},
+          if (fractalConfirm) {'id': buy ? 'fractal_break_up' : 'fractal_break_down', ...?params[buy ? 'fractal_break_up' : 'fractal_break_down']},
         ];
       } else {
         final c = tn.concepts([heading, ...kept].join('\n'))..removeWhere((k) => k.startsWith('act_'));
@@ -295,18 +297,25 @@ class ActiveStrategy {
   /// The numbers written after "Period" near an indicator's name, e.g. "INDICATOR 1: ALLIGATOR" … "- Period settings:
   /// 167, 9, 6, 5, 4". Returns the parameters per condition id, and a note per reading.
   static Map<String, Map<String, dynamic>> _indicatorSettings(List<String> lines, List<String> notes) {
-    final names = [
-      'alligator', 'momentum', 'macd', 'moving average', 'parabolic sar', 'fractal', //
+    final names = {
+      'alligator', 'momentum', 'macd', 'moving average', 'parabolic sar', //
       ..._poNames,
-    ];
-    int named(String l) => names.where(l.toLowerCase().contains).length;
+    };
+    // the names a line mentions, leaving out a name inside a longer one ("fractal" in "fractal chaos bands")
+    Set<String> hits(String l) {
+      final low = l.toLowerCase();
+      final h = names.where(low.contains).toSet();
+      return {for (final n in h) if (!h.any((m) => m != n && m.contains(n))) n};
+    }
+    int named(String l) => hits(l).length;
+    bool owns(String l, String name) => hits(l).contains(name);
     List<num>? numbersNear(String name, [String key = r'period|فتر']) {
       for (var i = 0; i < lines.length; i++) {
         // the line must name this indicator alone (not a title "ALLIGATOR + MOMENTUM + MACD")
-        if (!lines[i].toLowerCase().contains(name) || named(lines[i]) > 1) continue;
+        if (!owns(lines[i], name) || named(lines[i]) > 1) continue;
         for (var j = i; j < lines.length && j <= i + 6; j++) {
           final l = lines[j];
-          if (j > i && named(l) > 0 && !l.toLowerCase().contains(name)) break; // another indicator's settings
+          if (j > i && named(l) > 0 && !owns(l, name)) break; // another indicator's settings
           final k = RegExp(key, caseSensitive: false).firstMatch(l);
           if (k == null) continue;
           var tail = l.substring(k.end);
@@ -384,9 +393,10 @@ class ActiveStrategy {
       List<num>? n;
       for (final name in e.key.split('|')) {
         n ??= numbersNear(name);
-        n ??= _bracketNumbers(lines, name, named);
+        n ??= _bracketNumbers(lines, name, named, owns);
       }
       if (n == null || n.isEmpty) continue;
+      if (label == 'ZigZag' && n.length == 3) n = [n[0], n[2]]; // "ZigZag (12, 5, 3)": depth, deviation, backstep
       final p = <String, dynamic>{
         for (var k = 0; k < keys.length && k < n.length; k++)
           keys[k]: const {'mult', 'deviation'}.contains(keys[k]) ? n[k].toDouble() : n[k],
@@ -398,13 +408,13 @@ class ActiveStrategy {
       } catch (_) {
         continue; // numbers that do not fit the indicator: keep its usual settings
       }
+      final usual = {...?po.optional[ids.first], ...cd.catalog[ids.first]!.params};
+      if (p.entries.every((e) => usual[e.key] == e.value)) continue; // the usual settings, written out: nothing to change
       for (final id in ids) {
         out[id] = p;
       }
       notes.add('set:$label:${p.values.join(', ')}');
     }
-    final fr = numbersNear('fractal');
-    if (fr != null && fr.isNotEmpty && fr.first != 2) notes.add('fractal_period:${fr.first}');
     return out;
   }
 
@@ -422,15 +432,30 @@ class ActiveStrategy {
     'bears power|قوة الدببة': ('Bears Power', ['bears_power_below_zero', 'bears_power_rising'], ['period']),
     'rate of change|معدل التغير': ('Rate of Change', ['roc_above', 'roc_below'], ['period']),
     'osma': ('OsMA', ['osma_above_zero', 'osma_below_zero', 'osma_rising', 'osma_falling'], ['fast', 'slow', 'signal']),
+    'vortex|الدوامة|فورتكس': ('Vortex', ['vortex_bull', 'vortex_bear', 'vortex_cross_up', 'vortex_cross_down'], ['period']),
+    'schaff|مؤشر شاف|شاف ترند': ('Schaff Trend Cycle', ['stc_above', 'stc_below', 'stc_cross_up', 'stc_cross_down'], ['fast', 'slow', 'cycle']),
+    'ichimoku|إيشيموكو|ايشيموكو': ('Ichimoku', ['ichimoku_above_cloud', 'ichimoku_below_cloud', 'ichimoku_tk_cross_up', 'ichimoku_tk_cross_down'],
+        ['tenkan', 'kijun', 'senkou']),
+    'zigzag|zig zag|زيجزاج|زيغزاغ': ('ZigZag', ['zigzag_up', 'zigzag_down', 'zigzag_turn_up', 'zigzag_turn_down'], ['depth', 'backstep']),
+    'fractal chaos|chaos bands|نطاقات الفوضى': ('Fractal Chaos Bands', ['fcb_break_up', 'fcb_break_down'], ['period']),
+    'bollinger bands width|bollinger band width|bands width|bandwidth|عرض بولينجر|عرض البولينجر':
+        ('Bollinger Bands Width', ['bbw_squeeze', 'bbw_expanding'], ['period', 'deviation']),
+    // the built-in indicators: their settings are optional (absent → the usual 14 / 20, 2 / 14, 3, 3 …)
+    'rsi|القوة النسبية': ('RSI', ['rsi_below', 'rsi_above'], ['period']),
+    'bollinger|بولينجر|بولنجر': ('Bollinger Bands', ['bb_below_lower', 'bb_above_upper'], ['period', 'deviation']),
+    'stochastic|ستوكاستيك|ستوكاستك': ('Stochastic', ['stoch_below', 'stoch_above', 'stoch_cross_up', 'stoch_cross_down'], ['k', 'd', 'smooth']),
+    'adx|average directional': ('ADX', ['adx_above', 'adx_below', 'di_bull', 'di_bear'], ['period']),
+    'atr|average true range|متوسط المدى الحقيقي': ('ATR', ['atr_rising', 'atr_falling'], ['period']),
+    'fractal|فراكتل|فركتل': ('Fractal', ['fractal_break_up', 'fractal_break_down', 'fractal_room_above', 'fractal_room_below'], ['period']),
   };
   static final _poNames = [for (final k in _poSettings.keys) ...k.split('|')];
 
   /// Numbers in brackets right after an indicator's name on its own line: "SuperTrend (10, 3)".
-  static List<num>? _bracketNumbers(List<String> lines, String name, int Function(String) named) {
+  static List<num>? _bracketNumbers(List<String> lines, String name, int Function(String) named, bool Function(String, String) owns) {
     for (final l in lines) {
       final low = _westernDigits(l).toLowerCase();
       final at = low.indexOf(name);
-      if (at < 0 || named(low) > 1) continue;
+      if (at < 0 || !owns(low, name) || named(low) > 1) continue;
       final m = RegExp(r'^[^(\n]{0,30}\(([\d.,\s/،]+)\)').firstMatch(low.substring(at + name.length));
       if (m == null) continue;
       final n = [for (final x in RegExp(r'\d+(\.\d+)?').allMatches(m.group(1)!)) num.parse(x[0]!)];

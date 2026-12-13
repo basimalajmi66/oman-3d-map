@@ -4,6 +4,7 @@ library;
 
 import '../analysis/indicators.dart' as ind;
 import 'features.dart';
+import 'po_indicators.dart' as po;
 
 const _nan = double.nan;
 
@@ -182,8 +183,8 @@ bool maPullback(FeatureSet fs, int i, Map p, bool up) {
   return true;
 }
 
-bool fractalBreak(FeatureSet fs, int i, bool up) {
-  final js = fs.confirmed(up ? fs.pivHi : fs.pivLo, i, 1);
+bool fractalBreak(FeatureSet fs, int i, bool up, [int k = 2]) {
+  final js = po.confirmed(fs, k, up, i, 1);
   if (js.isEmpty) return false;
   final j = js.last;
   final lvl = up ? fs.h[j] : fs.l[j];
@@ -197,7 +198,7 @@ bool fractalRoom(FeatureSet fs, int i, Map p, bool up) {
   final a = fs.atr[i];
   if (a.isNaN) return false;
   final c = fs.c[i];
-  for (final j in fs.confirmed(up ? fs.pivHi : fs.pivLo, i, 10)) {
+  for (final j in po.confirmed(fs, _i(p['period'] ?? 2), up, i, 10)) {
     final d = up ? fs.h[j] - c : c - fs.l[j];
     if (d >= 0 && d <= _d(p['atr']) * a) return false;
   }

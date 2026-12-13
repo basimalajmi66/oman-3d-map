@@ -247,6 +247,238 @@ def osma(fs, fast: int, slow: int, signal: int) -> list[float]:
     return c[key]
 
 
+# ------------------------------------------------------------------ batch 3
+
+def vortex(fs, n: int) -> tuple[list[float], list[float]]:
+    key = ("vortex", n)
+    c = _cache(fs)
+    if key not in c:
+        h, lo, cl = [float(v) for v in fs.h], [float(v) for v in fs.l], _cl(fs)
+        vp, vm = [NAN] * fs.n, [NAN] * fs.n
+        for i in range(n, fs.n):
+            a = b = t = 0.0
+            for q in range(i - n + 1, i + 1):
+                a += abs(h[q] - lo[q - 1])
+                b += abs(lo[q] - h[q - 1])
+                t += max(h[q] - lo[q], abs(h[q] - cl[q - 1]), abs(lo[q] - cl[q - 1]))
+            if t > 0:
+                vp[i], vm[i] = a / t, b / t
+        c[key] = (vp, vm)
+    return c[key]
+
+
+def _stoch_step(x: list[float], i: int, n: int, prev: float) -> float:
+    lo = min(x[q] for q in range(i - n + 1, i + 1))
+    hi = max(x[q] for q in range(i - n + 1, i + 1))
+    if hi > lo:
+        return (x[i] - lo) / (hi - lo) * 100
+    return 0.0 if math.isnan(prev) else prev
+
+
+def schaff(fs, fast: int, slow: int, cycle: int, factor: float = 0.5) -> list[float]:
+    """Schaff Trend Cycle: a double-smoothed stochastic of the MACD line (0..100)."""
+    key = ("stc", fast, slow, cycle, factor)
+    c = _cache(fs)
+    if key not in c:
+        cl = _cl(fs)
+        ef, es = ema(cl, fast), ema(cl, slow)
+        m = [ef[i] - es[i] for i in range(fs.n)]
+        d1, out = [NAN] * fs.n, [NAN] * fs.n
+        k1 = k2 = NAN
+        for i in range(fs.n):
+            if i < cycle - 1 or _isnan(*m[i - cycle + 1:i + 1]):
+                continue
+            k1 = _stoch_step(m, i, cycle, k1)
+            d1[i] = k1 if math.isnan(d1[i - 1]) else d1[i - 1] + factor * (k1 - d1[i - 1])
+            if _isnan(*d1[i - cycle + 1:i + 1]):
+                continue
+            k2 = _stoch_step(d1, i, cycle, k2)
+            out[i] = k2 if math.isnan(out[i - 1]) else out[i - 1] + factor * (k2 - out[i - 1])
+        c[key] = out
+    return c[key]
+
+
+def _mid(fs, n: int, i: int) -> float:
+    if i < n - 1:
+        return NAN
+    return (max(float(fs.h[q]) for q in range(i - n + 1, i + 1)) + min(float(fs.l[q]) for q in range(i - n + 1, i + 1))) / 2
+
+
+def ichimoku(fs, tenkan: int, kijun: int, senkou: int):
+    """(Tenkan-sen, Kijun-sen, cloud top, cloud bottom). The cloud at candle i is the one drawn `kijun` candles ahead
+    of candle i - kijun (so it is known at i)."""
+    key = ("ichi", tenkan, kijun, senkou)
+    c = _cache(fs)
+    if key not in c:
+        t = [_mid(fs, tenkan, i) for i in range(fs.n)]
+        k = [_mid(fs, kijun, i) for i in range(fs.n)]
+        a = [(t[i] + k[i]) / 2 for i in range(fs.n)]
+        b = [_mid(fs, senkou, i) for i in range(fs.n)]
+        top, bot = [NAN] * fs.n, [NAN] * fs.n
+        for i in range(kijun, fs.n):
+            j = i - kijun
+            if not _isnan(a[j], b[j]):
+                top[i], bot[i] = max(a[j], b[j]), min(a[j], b[j])
+        c[key] = (t, k, top, bot)
+    return c[key]
+
+
+def pivots(fs, k: int) -> tuple[list[int], list[int]]:
+    """Fractals with k candles on each side (the same rule as the FeatureSet's pivots for k = 2)."""
+    key = ("piv", k)
+    c = _cache(fs)
+    if key not in c:
+        h, lo = [float(v) for v in fs.h], [float(v) for v in fs.l]
+        hi_, lo_ = [], []
+        for j in range(k, fs.n - k):
+            if all(h[q] < h[j] for q in range(j - k, j)) and all(h[q] <= h[j] for q in range(j + 1, j + k + 1)):
+                hi_.append(j)
+            if all(lo[q] > lo[j] for q in range(j - k, j)) and all(lo[q] >= lo[j] for q in range(j + 1, j + k + 1)):
+                lo_.append(j)
+        c[key] = (hi_, lo_)
+    return c[key]
+
+
+def confirmed(fs, k: int, high: bool, i: int, last: int) -> list[int]:
+    """The last `last` fractals (k candles each side) confirmed at bar i (j + k <= i), oldest first."""
+    if k == 2:
+        return fs._confirmed(fs.piv_hi if high else fs.piv_lo, i, last)
+    ps = pivots(fs, k)[0 if high else 1]
+    out = [j for j in ps if j + k <= i]
+    return out[-last:] if out else []
+
+
+def zigzag(fs, depth: int, backstep: int) -> list[float]:
+    """Direction of the last CONFIRMED ZigZag leg: +1 after a confirmed low (leg up), -1 after a confirmed high.
+    A turn is a high (low) above (below) the `depth` candles before it and not exceeded by the `backstep` candles
+    after it; it is known only once those candles have closed — the platform's ZigZag redraws, this one never does."""
+    key = ("zz", depth, backstep)
+    c = _cache(fs)
+    if key not in c:
+        h, lo = [float(v) for v in fs.h], [float(v) for v in fs.l]
+        out = [NAN] * fs.n
+        last_hi = last_lo = -1
+        for i in range(fs.n):
+            j = i - backstep
+            if j >= depth:
+                if all(h[q] < h[j] for q in range(j - depth, j)) and all(h[q] <= h[j] for q in range(j + 1, i + 1)):
+                    last_hi = j
+                if all(lo[q] > lo[j] for q in range(j - depth, j)) and all(lo[q] >= lo[j] for q in range(j + 1, i + 1)):
+                    last_lo = j
+            if last_hi < 0 and last_lo < 0 or last_hi == last_lo:
+                out[i] = out[i - 1] if i > 0 else NAN
+            else:
+                out[i] = 1.0 if last_lo > last_hi else -1.0
+        c[key] = out
+    return c[key]
+
+
+def chaos_bands(fs, k: int) -> tuple[list[float], list[float]]:
+    """Fractal Chaos Bands: the last confirmed fractal high (upper) and low (lower)."""
+    key = ("fcb", k)
+    c = _cache(fs)
+    if key not in c:
+        up, dn = [NAN] * fs.n, [NAN] * fs.n
+        for i in range(fs.n):
+            a, b = confirmed(fs, k, True, i, 1), confirmed(fs, k, False, i, 1)
+            if a:
+                up[i] = float(fs.h[a[-1]])
+            if b:
+                dn[i] = float(fs.l[b[-1]])
+        c[key] = (up, dn)
+    return c[key]
+
+
+def bb_width(fs, n: int, dev: float) -> list[float]:
+    """Bollinger Bands Width in % of the middle band: (upper - lower) / middle * 100."""
+    key = ("bbw", n, dev)
+    c = _cache(fs)
+    if key not in c:
+        cl = _cl(fs)
+        m = sma(cl, n)
+        out = [NAN] * fs.n
+        for i in range(n - 1, fs.n):
+            v = 0.0
+            for q in range(i - n + 1, i + 1):
+                v += (cl[q] - m[i]) ** 2
+            sd = math.sqrt(v / n)
+            out[i] = NAN if m[i] == 0 else 2 * dev * sd / m[i] * 100
+        c[key] = out
+    return c[key]
+
+
+# --- the built-in indicators with the user's settings (default settings → the FeatureSet's own series)
+
+def rsi_s(fs, p: dict) -> list[float]:
+    n = p.get("period", 14)
+    if n == 14:
+        return fs.rsi
+    c = _cache(fs)
+    return c.setdefault(("rsi", n), [float(v) for v in ind.rsi(fs.c, n)])
+
+
+def bb_s(fs, p: dict):
+    n, k = p.get("period", 20), p.get("deviation", 2.0)
+    if n == 20 and k == 2.0:
+        return fs.bb_lo, fs.bb_hi
+    c = _cache(fs)
+    if ("bb", n, k) not in c:
+        lo_, _, hi_ = ind.bollinger(fs.c, n, float(k))
+        c[("bb", n, k)] = ([float(v) for v in lo_], [float(v) for v in hi_])
+    return c[("bb", n, k)]
+
+
+def stoch_s(fs, p: dict):
+    k, d, sm = p.get("k", 14), p.get("d", 3), p.get("smooth", 3)
+    if (k, d, sm) == (14, 3, 3):
+        return fs.stoch_k, fs.stoch_d
+    c = _cache(fs)
+    if ("stoch", k, d, sm) not in c:
+        a, b = ind.stochastic(fs.h, fs.l, fs.c, k, d, sm)
+        c[("stoch", k, d, sm)] = ([float(v) for v in a], [float(v) for v in b])
+    return c[("stoch", k, d, sm)]
+
+
+def adx_s(fs, p: dict):
+    n = p.get("period", 14)
+    if n == 14:
+        return fs.adx, fs.pdi, fs.mdi
+    c = _cache(fs)
+    if ("adx", n) not in c:
+        a, b, d = ind.adx(fs.h, fs.l, fs.c, n)
+        c[("adx", n)] = ([float(v) for v in a], [float(v) for v in b], [float(v) for v in d])
+    return c[("adx", n)]
+
+
+# optional settings of built-in conditions: given → used and shown, absent → the usual settings (nothing changes)
+OPTIONAL = {
+    "rsi_below": {"period": 14}, "rsi_above": {"period": 14},
+    "bb_below_lower": {"period": 20, "deviation": 2.0}, "bb_above_upper": {"period": 20, "deviation": 2.0},
+    "stoch_below": {"k": 14, "d": 3, "smooth": 3}, "stoch_above": {"k": 14, "d": 3, "smooth": 3},
+    "stoch_cross_up": {"k": 14, "d": 3, "smooth": 3}, "stoch_cross_down": {"k": 14, "d": 3, "smooth": 3},
+    "adx_above": {"period": 14}, "adx_below": {"period": 14}, "di_bull": {"period": 14}, "di_bear": {"period": 14},
+    "fractal_break_up": {"period": 2}, "fractal_break_down": {"period": 2},
+    "fractal_room_above": {"period": 2}, "fractal_room_below": {"period": 2},
+}
+
+
+def optional_suffix(cond: dict) -> str:
+    given = [k for k in OPTIONAL.get(cond["id"], {}) if k in cond]
+    return f" ({', '.join(f'{k} {cond[k]}' for k in given)})" if given else ""
+
+
+def check_optional(cid: str, p: dict) -> None:
+    for k in OPTIONAL.get(cid, {}):
+        if k not in p:
+            continue
+        v = p[k]
+        if k == "deviation":
+            if not (_num(v) and 0.1 <= v <= 10):
+                raise ValueError("deviation must be 0.1..10")
+        elif not (isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= (10 if cid.startswith("fractal") else 300)):
+            raise ValueError(f"{k} must be a whole number in range")
+
+
 # ------------------------------------------------------------------ condition helpers
 
 def _above(x: list[float], i: int, v: float) -> bool:
@@ -304,6 +536,58 @@ def _st(fs, i: int, p: dict) -> list[float]:
 
 
 _OSMA = {"fast": 12, "slow": 26, "signal": 9}
+_STC = {"fast": 23, "slow": 50, "cycle": 10}
+_ICHI = {"tenkan": 9, "kijun": 26, "senkou": 52}
+_ZZ = {"depth": 12, "backstep": 3}
+
+
+def _pair(x: tuple, i: int, up: bool) -> bool:
+    a, b = x
+    if _isnan(a[i], b[i]):
+        return False
+    return a[i] > b[i] if up else b[i] > a[i]
+
+
+def _pair_cross(x: tuple, i: int, up: bool) -> bool:
+    a, b = x
+    if i < 1 or _isnan(a[i], b[i], a[i - 1], b[i - 1]):
+        return False
+    return a[i - 1] <= b[i - 1] and a[i] > b[i] if up else a[i - 1] >= b[i - 1] and a[i] < b[i]
+
+
+def _cloud(fs, i: int, p: dict, up: bool) -> bool:
+    _, _, top, bot = ichimoku(fs, p["tenkan"], p["kijun"], p["senkou"])
+    if _isnan(top[i], bot[i]):
+        return False
+    return float(fs.c[i]) > top[i] if up else float(fs.c[i]) < bot[i]
+
+
+def _zz_turn(fs, i: int, p: dict, up: bool) -> bool:
+    z = zigzag(fs, p["depth"], p["backstep"])
+    want = 1.0 if up else -1.0
+    return i > 0 and z[i] == want and z[i - 1] != want
+
+
+def _fcb(fs, i: int, p: dict, up: bool) -> bool:
+    u, d = chaos_bands(fs, p["period"])
+    band = u if up else d
+    if i < 1 or _isnan(band[i], band[i - 1]):
+        return False
+    c0, c1 = float(fs.c[i - 1]), float(fs.c[i])
+    return c0 <= band[i - 1] and c1 > band[i] if up else c0 >= band[i - 1] and c1 < band[i]
+
+
+def _squeeze(fs, i: int, p: dict) -> bool:
+    w = bb_width(fs, p["period"], p["deviation"])
+    lb = p["lookback"]
+    if i < lb - 1 or _isnan(*w[i - lb + 1:i + 1]):
+        return False
+    return w[i] <= min(w[q] for q in range(i - lb + 1, i + 1))
+
+
+def _run(x: list[float], i: int, bars: int, up: bool) -> bool:
+    """x moved the same way on each of the last `bars` candles."""
+    return i >= bars and all(_rising(x, q, up) for q in range(i - bars + 1, i + 1))
 
 # id -> (default params, Arabic, English, fn(fs, i, p))
 SPECS: dict[str, tuple] = {
@@ -375,6 +659,55 @@ SPECS: dict[str, tuple] = {
                   lambda fs, i, p: _above(roc(fs, p["period"]), i, p["value"])),
     "roc_below": ({"period": 12, "value": 0}, "معدل التغير ({period}) تحت {value}", "Rate of Change ({period}) below {value}",
                   lambda fs, i, p: _below(roc(fs, p["period"]), i, p["value"])),
+    "vortex_bull": ({"period": 14}, "Vortex ({period}): VI+ فوق VI-", "Vortex ({period}) VI+ above VI-",
+                    lambda fs, i, p: _pair(vortex(fs, p["period"]), i, True)),
+    "vortex_bear": ({"period": 14}, "Vortex ({period}): VI- فوق VI+", "Vortex ({period}) VI- above VI+",
+                    lambda fs, i, p: _pair(vortex(fs, p["period"]), i, False)),
+    "vortex_cross_up": ({"period": 14}, "Vortex ({period}): VI+ يقطع VI- للأعلى", "Vortex ({period}) VI+ crosses above VI-",
+                        lambda fs, i, p: _pair_cross(vortex(fs, p["period"]), i, True)),
+    "vortex_cross_down": ({"period": 14}, "Vortex ({period}): VI- يقطع VI+ للأعلى", "Vortex ({period}) VI- crosses above VI+",
+                          lambda fs, i, p: _pair_cross(vortex(fs, p["period"]), i, False)),
+    "stc_above": ({**_STC, "value": 75}, "Schaff ({fast},{slow},{cycle}) فوق {value}", "Schaff Trend Cycle ({fast},{slow},{cycle}) above {value}",
+                  lambda fs, i, p: _above(schaff(fs, p["fast"], p["slow"], p["cycle"]), i, p["value"])),
+    "stc_below": ({**_STC, "value": 25}, "Schaff ({fast},{slow},{cycle}) تحت {value}", "Schaff Trend Cycle ({fast},{slow},{cycle}) below {value}",
+                  lambda fs, i, p: _below(schaff(fs, p["fast"], p["slow"], p["cycle"]), i, p["value"])),
+    "stc_cross_up": ({**_STC, "value": 25}, "Schaff ({fast},{slow},{cycle}) يقطع {value} للأعلى",
+                     "Schaff Trend Cycle ({fast},{slow},{cycle}) crosses above {value}",
+                     lambda fs, i, p: _cross(schaff(fs, p["fast"], p["slow"], p["cycle"]), i, p["value"], True)),
+    "stc_cross_down": ({**_STC, "value": 75}, "Schaff ({fast},{slow},{cycle}) يقطع {value} للأسفل",
+                       "Schaff Trend Cycle ({fast},{slow},{cycle}) crosses below {value}",
+                       lambda fs, i, p: _cross(schaff(fs, p["fast"], p["slow"], p["cycle"]), i, p["value"], False)),
+    "ichimoku_above_cloud": (dict(_ICHI), "إغلاق فوق سحابة إيشيموكو ({tenkan},{kijun},{senkou})",
+                             "close above the Ichimoku cloud ({tenkan},{kijun},{senkou})", lambda fs, i, p: _cloud(fs, i, p, True)),
+    "ichimoku_below_cloud": (dict(_ICHI), "إغلاق تحت سحابة إيشيموكو ({tenkan},{kijun},{senkou})",
+                             "close below the Ichimoku cloud ({tenkan},{kijun},{senkou})", lambda fs, i, p: _cloud(fs, i, p, False)),
+    "ichimoku_tk_cross_up": (dict(_ICHI), "إيشيموكو: تنكن يقطع كيجن للأعلى ({tenkan},{kijun})",
+                             "Ichimoku Tenkan crosses above Kijun ({tenkan},{kijun})",
+                             lambda fs, i, p: _pair_cross(ichimoku(fs, p["tenkan"], p["kijun"], p["senkou"])[:2], i, True)),
+    "ichimoku_tk_cross_down": (dict(_ICHI), "إيشيموكو: تنكن يقطع كيجن للأسفل ({tenkan},{kijun})",
+                               "Ichimoku Tenkan crosses below Kijun ({tenkan},{kijun})",
+                               lambda fs, i, p: _pair_cross(ichimoku(fs, p["tenkan"], p["kijun"], p["senkou"])[:2], i, False)),
+    "zigzag_up": (dict(_ZZ), "ZigZag ({depth},{backstep}): آخر ضلع مؤكد صاعد", "ZigZag ({depth},{backstep}) last confirmed leg up",
+                  lambda fs, i, p: zigzag(fs, p["depth"], p["backstep"])[i] == 1.0),
+    "zigzag_down": (dict(_ZZ), "ZigZag ({depth},{backstep}): آخر ضلع مؤكد هابط", "ZigZag ({depth},{backstep}) last confirmed leg down",
+                    lambda fs, i, p: zigzag(fs, p["depth"], p["backstep"])[i] == -1.0),
+    "zigzag_turn_up": (dict(_ZZ), "ZigZag ({depth},{backstep}): تأكد قاع جديد (انعطاف صاعد)", "ZigZag ({depth},{backstep}) new confirmed low (turn up)",
+                       lambda fs, i, p: _zz_turn(fs, i, p, True)),
+    "zigzag_turn_down": (dict(_ZZ), "ZigZag ({depth},{backstep}): تأكدت قمة جديدة (انعطاف هابط)", "ZigZag ({depth},{backstep}) new confirmed high (turn down)",
+                         lambda fs, i, p: _zz_turn(fs, i, p, False)),
+    "fcb_break_up": ({"period": 2}, "إغلاق فوق نطاق Fractal Chaos العلوي ({period})", "close breaks above the upper Fractal Chaos Band ({period})",
+                     lambda fs, i, p: _fcb(fs, i, p, True)),
+    "fcb_break_down": ({"period": 2}, "إغلاق تحت نطاق Fractal Chaos السفلي ({period})", "close breaks below the lower Fractal Chaos Band ({period})",
+                       lambda fs, i, p: _fcb(fs, i, p, False)),
+    "bbw_squeeze": ({"period": 20, "deviation": 2.0, "lookback": 50}, "عرض بولينجر ({period}، {deviation}) في أضيق حالاته خلال {lookback} شمعة",
+                    "Bollinger Bands Width ({period}, {deviation}) at its narrowest of {lookback} candles", lambda fs, i, p: _squeeze(fs, i, p)),
+    "bbw_expanding": ({"period": 20, "deviation": 2.0, "bars": 3}, "عرض بولينجر ({period}، {deviation}) يتسع منذ {bars} شموع",
+                      "Bollinger Bands Width ({period}, {deviation}) widening for {bars} candles",
+                      lambda fs, i, p: _run(bb_width(fs, p["period"], p["deviation"]), i, p["bars"], True)),
+    "atr_rising": ({"period": 14, "bars": 3}, "ATR ({period}) يرتفع منذ {bars} شموع", "ATR ({period}) rising for {bars} candles",
+                   lambda fs, i, p: _run(atr(fs, p["period"]), i, p["bars"], True)),
+    "atr_falling": ({"period": 14, "bars": 3}, "ATR ({period}) ينخفض منذ {bars} شموع", "ATR ({period}) falling for {bars} candles",
+                    lambda fs, i, p: _run(atr(fs, p["period"]), i, p["bars"], False)),
     "osma_above_zero": (dict(_OSMA), "OsMA ({fast},{slow},{signal}) فوق الصفر", "OsMA ({fast},{slow},{signal}) above zero",
                         lambda fs, i, p: _above(osma(fs, p["fast"], p["slow"], p["signal"]), i, 0.0)),
     "osma_below_zero": (dict(_OSMA), "OsMA ({fast},{slow},{signal}) تحت الصفر", "OsMA ({fast},{slow},{signal}) below zero",
@@ -394,15 +727,24 @@ def check(cid: str, p: dict) -> None:
     """Raises ValueError for settings outside sensible ranges."""
     if cid not in SPECS:
         return
-    for k in ("period", "fast", "slow", "signal"):
+    for k in ("period", "fast", "slow", "signal", "cycle", "tenkan", "kijun", "senkou", "depth", "lookback"):
         if k in p and not (isinstance(p[k], int) and not isinstance(p[k], bool) and 1 <= p[k] <= 300):
             raise ValueError(f"{k} must be a whole number 1..300")
+    for k in ("backstep", "bars"):
+        if k in p and not (isinstance(p[k], int) and not isinstance(p[k], bool) and 1 <= p[k] <= 50):
+            raise ValueError(f"{k} must be a whole number 1..50")
+    if cid.startswith("fcb") and not p["period"] <= 10:
+        raise ValueError("fractal period must be 1..10")
+    if "lookback" in p and p["lookback"] < 2:
+        raise ValueError("lookback must be at least 2")
     if "fast" in p and not p["fast"] < p["slow"]:
         raise ValueError("fast must be lower than slow")
     if "value" in p and not (_num(p["value"]) and -1000 <= p["value"] <= 1000):
         raise ValueError("value must be -1000..1000")
     if "mult" in p and not (_num(p["mult"]) and 0.1 <= p["mult"] <= 10):
         raise ValueError("mult must be 0.1..10")
+    if "tenkan" in p and not p["tenkan"] < p["kijun"] < p["senkou"]:
+        raise ValueError("Ichimoku needs tenkan < kijun < senkou")
     if "deviation" in p and not (_num(p["deviation"]) and 0 < p["deviation"] <= 20):
         raise ValueError("deviation must be above 0 and at most 20 (%)")
 

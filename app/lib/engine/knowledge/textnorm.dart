@@ -71,6 +71,13 @@ const _glossarySource = <String, List<String>>{
   'bears_power': ['bears power', 'bear power', 'قوه الدببه'],
   'roc': ['rate of change', 'roc', 'معدل التغير'],
   'osma': ['osma', 'اوسما'],
+  'vortex': ['vortex', 'vortex indicator', 'مؤشر الدوامه', 'الدوامه', 'فورتكس'],
+  'schaff': ['schaff', 'schaff trend cycle', 'stc', 'مؤشر شاف', 'شاف ترند'],
+  'ichimoku': ['ichimoku', 'ichimoku cloud', 'kumo', 'ايشيموكو', 'اتشيموكو', 'سحابه ايشيموكو'],
+  'zigzag': ['zigzag', 'zig zag', 'زيجزاج', 'زيغزاغ', 'زجزاج'],
+  'fractal_chaos': ['fractal chaos bands', 'fractal chaos', 'chaos bands', 'نطاقات الفوضي', 'فراكتل كاوس'],
+  'bb_width': ['bollinger bands width', 'bollinger band width', 'bb width', 'bandwidth', 'عرض بولينجر', 'عرض البولينجر', 'عرض نطاقات بولينجر'],
+  'squeeze': ['squeeze', 'bollinger squeeze', 'انضغاط', 'انضغاط بولينجر', 'ضيق بولينجر'],
   'resistance_check': ['check for nearby resistance', 'nearby resistance', 'no resistance nearby', 'room to resistance', //
     'مقاومه قريبه'],
   'support_check': ['check for nearby support', 'nearby support', 'no support nearby', 'room to support', 'دعم قريب'],

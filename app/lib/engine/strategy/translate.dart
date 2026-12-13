@@ -192,6 +192,34 @@ const conceptMap = <String, Map<String, List<Map<String, dynamic>>>>{
     'long': [{'id': 'osma_above_zero'}],
     'short': [{'id': 'osma_below_zero'}]
   },
+  'vortex': {
+    'long': [{'id': 'vortex_bull'}],
+    'short': [{'id': 'vortex_bear'}]
+  },
+  'schaff': {
+    'long': [{'id': 'stc_cross_up'}],
+    'short': [{'id': 'stc_cross_down'}]
+  },
+  'ichimoku': {
+    'long': [{'id': 'ichimoku_above_cloud'}],
+    'short': [{'id': 'ichimoku_below_cloud'}]
+  },
+  'zigzag': {
+    'long': [{'id': 'zigzag_up'}],
+    'short': [{'id': 'zigzag_down'}]
+  },
+  'fractal_chaos': {
+    'long': [{'id': 'fcb_break_up'}],
+    'short': [{'id': 'fcb_break_down'}]
+  },
+  'bb_width': {
+    'long': [{'id': 'bbw_expanding'}],
+    'short': [{'id': 'bbw_expanding'}]
+  },
+  'squeeze': {
+    'long': [{'id': 'bbw_squeeze'}],
+    'short': [{'id': 'bbw_squeeze'}]
+  },
   'gap_retest': {
     'long': [{'id': 'chart_pattern', 'name': 'gap_retest_bull'}],
     'short': [{'id': 'chart_pattern', 'name': 'gap_retest_bear'}]
@@ -233,10 +261,15 @@ Map<String, dynamic> translateRules(List<Map<String, dynamic>> rules, {int durat
       if (concepts.contains(specific)) concepts = [for (final c in concepts) if (c != generic) c];
     }
     // an oscillator named with "overbought / oversold" means ITS levels, not RSI's; "SuperTrend" is not "the trend"
-    if (concepts.any(const {'cci', 'williams_r', 'demarker'}.contains)) {
+    if (concepts.any(const {'cci', 'williams_r', 'demarker', 'schaff'}.contains)) {
       concepts = [for (final c in concepts) if (c != 'overbought' && c != 'oversold') c];
     }
-    if (concepts.contains('supertrend')) concepts = [for (final c in concepts) if (c != 'trend') c];
+    if (concepts.contains('supertrend') || concepts.contains('schaff')) concepts = [for (final c in concepts) if (c != 'trend') c];
+    // a named Bollinger setup replaces the plain "Bollinger" (close outside the bands)
+    if (concepts.contains('bb_width') || concepts.contains('squeeze')) {
+      final sq = concepts.contains('squeeze');
+      concepts = [for (final c in concepts) if (c != 'bollinger' && !(c == 'bb_width' && sq)) c];
+    }
     for (final (check, level) in const [('resistance_check', 'resistance'), ('support_check', 'support')]) {
       if (concepts.contains(check)) concepts = [for (final c in concepts) if (c != level) c]; // the check, not "trade at it"
     }

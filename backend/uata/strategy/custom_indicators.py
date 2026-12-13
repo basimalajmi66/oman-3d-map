@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 
 from uata.analysis import indicators as ind
+from uata.strategy import po_indicators as po
 
 NAN = float("nan")
 
@@ -261,9 +262,10 @@ def ma_pullback(fs, i: int, p: dict, up: bool) -> bool:
     return True
 
 
-def fractal_break(fs, i: int, up: bool) -> bool:
-    """The price has closed beyond the most recent fractal on the trade's side (buy: above the last high fractal)."""
-    js = fs._confirmed(fs.piv_hi if up else fs.piv_lo, i, 1)
+def fractal_break(fs, i: int, up: bool, k: int = 2) -> bool:
+    """The price has closed beyond the most recent fractal on the trade's side (buy: above the last high fractal).
+    k: candles on each side of a fractal (Pocket Option's "period"; 2 = the usual Bill Williams fractal)."""
+    js = po.confirmed(fs, k, up, i, 1)
     if not js:
         return False
     j = js[-1]
@@ -278,7 +280,7 @@ def fractal_room(fs, i: int, p: dict, up: bool) -> bool:
     if _nan(a):
         return False
     c = float(fs.c[i])
-    for j in fs._confirmed(fs.piv_hi if up else fs.piv_lo, i, 10):
+    for j in po.confirmed(fs, p.get("period", 2), up, i, 10):
         d = float(fs.h[j]) - c if up else c - float(fs.l[j])
         if 0 <= d <= p["atr"] * a:
             return False

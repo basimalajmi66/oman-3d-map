@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uata_app/engine/strategy/conditions.dart' show describe;
 import 'package:uata_app/l10n/strings.dart';
 import 'package:uata_app/lite/active_strategy.dart';
 import 'package:uata_app/lite/lite_controller.dart';
@@ -222,6 +223,43 @@ CONDITION 3 – MACD
       {'id': 'osma_above_zero', 'fast': 12, 'slow': 26, 'signal': 9}
     ]);
     expect(bad.notes, isEmpty);
+  });
+
+  test('batch 3 indicators and the built-in indicators with the settings written in the text', () {
+    List conds(ActiveStrategy s, int k, String side) => (s.rules[k].definition[side] as Map)['all'] as List;
+    final ic = ActiveStrategy.fromText('Ichimoku (7, 22, 44)\nBuy when the price closes above the Ichimoku cloud. Sell below the Ichimoku cloud.',
+        name: 'i', source: 'text');
+    expect(conds(ic, 0, 'long'), [
+      {'id': 'ichimoku_above_cloud', 'tenkan': 7, 'kijun': 22, 'senkou': 44}
+    ]);
+    expect(ic.notes, ['set:Ichimoku:7, 22, 44']);
+    final v = ActiveStrategy.fromText('مؤشر الدوامة الفترة 21\nإذا كان مؤشر الدوامة صاعداً فاشترِ.', name: 'v', source: 'text');
+    expect(conds(v, 0, 'long'), [
+      {'id': 'vortex_bull', 'period': 21}
+    ]);
+    final z = ActiveStrategy.fromText('ZigZag (12, 5, 3)\nBuy when the ZigZag turns up.', name: 'z', source: 'text');
+    expect(conds(z, 0, 'long'), [
+      {'id': 'zigzag_up', 'depth': 12, 'backstep': 3}
+    ]);
+    // the Bollinger Bands Width line does not set the plain Bollinger Bands, and the reverse
+    final bw = ActiveStrategy.fromText('Bollinger Bands (10, 1.5)\nBollinger Bands Width (30, 2.5)\n'
+        'Buy when the close is below the lower Bollinger band. Sell when the Bollinger bands squeeze.', name: 'b', source: 'text');
+    expect(conds(bw, 0, 'long'), [
+      {'id': 'bb_below_lower', 'period': 10, 'deviation': 1.5}
+    ]);
+    expect(conds(bw, 1, 'short'), [
+      {'id': 'bbw_squeeze', 'period': 30, 'deviation': 2.5, 'lookback': 50}
+    ]);
+    final r = ActiveStrategy.fromText('RSI (7)\nBuy when RSI is oversold.', name: 'r', source: 'text');
+    expect(conds(r, 0, 'long'), [
+      {'id': 'rsi_below', 'value': 30, 'period': 7}
+    ]);
+    expect(describe(conds(r, 0, 'long').first as Map<String, dynamic>, 'ar'), 'RSI أقل من 30 (period 7)');
+    // without settings in the text nothing changes
+    final r0 = ActiveStrategy.fromText('Buy when RSI is oversold.', name: 'r', source: 'text');
+    expect(conds(r0, 0, 'long'), [
+      {'id': 'rsi_below', 'value': 30}
+    ]);
   });
 
   test('three white soldiers after a decline give BUY on the third closed candle', () {
