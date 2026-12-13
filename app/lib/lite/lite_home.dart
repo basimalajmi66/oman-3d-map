@@ -12,6 +12,7 @@ import '../ui/screens/crop_screen.dart';
 import '../ui/screens/signal_details.dart' show readCard;
 import '../ui/theme.dart';
 import 'active_strategy.dart';
+import 'chart_clean.dart';
 import 'lite_controller.dart';
 
 typedef LitePick = Future<UploadFile?> Function(FileType type);
@@ -159,7 +160,8 @@ class _LiteHomeState extends State<LiteHome> {
     Json r;
     setState(() => _working = true);
     try {
-      r = await app.analyzeChart(d.image, inputMode: 'upload', crop: d.crop);
+      // buttons in candle colours (e.g. the green deposit button) are painted out first: they hide the newest candles
+      r = await app.analyzeChart(await cleanChartUpload(d.image), inputMode: 'upload', crop: d.crop);
     } on EngineException catch (e) {
       if (mounted) _say(e.message);
       return;

@@ -15,6 +15,7 @@ import 'core/engine_api.dart';
 import 'core/window_controller.dart';
 import 'engine/local/local_host.dart';
 import 'lite/active_strategy.dart';
+import 'lite/chart_clean.dart';
 import 'lite/lite_controller.dart';
 import 'lite/lite_home.dart';
 import 'platform/android_overlay.dart';
@@ -62,7 +63,7 @@ Future<void> main() async {
   if (Platform.isAndroid) {
     state.live = LiveMode(
       state: state,
-      screen: AndroidScreenSource(),
+      screen: LiteCleanScreenSource(AndroidScreenSource()),
       crop: loadLastCrop,
       commands: _liveCommands(),
       adjust: lite.adjust,
