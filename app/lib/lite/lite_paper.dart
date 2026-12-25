@@ -21,6 +21,7 @@ class PaperTrade {
     required this.duration,
     required this.early,
     this.strategy,
+    this.sid,
     this.result = 'open',
     this.move,
   });
@@ -31,6 +32,7 @@ class PaperTrade {
   final int tf, duration; // seconds
   final bool early;
   final String? strategy;
+  final String? sid; // the saved strategy it belongs to
   String result; // open / win / loss / draw / unknown
   int? move; // pixels the price moved from entry to expiry (+ = up)
 
@@ -41,12 +43,13 @@ class PaperTrade {
 
   Map<String, dynamic> toJson() => {
         'id': id, 'side': side, 'signal_start': signalStart, 'tf': tf, 'duration': duration, 'early': early,
-        'strategy': strategy, 'result': result, 'move': move,
+        'strategy': strategy, 'sid': sid, 'result': result, 'move': move,
       };
 
   static PaperTrade fromJson(Map m) => PaperTrade(
         id: m['id'] as int, side: m['side'] as String, signalStart: m['signal_start'] as int, tf: m['tf'] as int,
         duration: m['duration'] as int, early: m['early'] == true, strategy: m['strategy'] as String?,
+        sid: m['sid'] as String? ?? 'legacy', // trades of older versions: the one strategy they had
         result: m['result'] as String? ?? 'open', move: m['move'] as int?,
       );
 }
@@ -85,11 +88,20 @@ class LitePaper {
     if (persist) await (await SharedPreferences.getInstance()).setBool(_kOn, v);
   }
 
-  Future<void> clear() async {
-    trades.clear();
-    _last = null;
-    if (persist) await (await SharedPreferences.getInstance()).remove(_kTrades);
+  /// All trades, or only those of one saved strategy.
+  Future<void> clear({String? sid}) async {
+    if (sid == null) {
+      trades.clear();
+      _last = null;
+      if (persist) await (await SharedPreferences.getInstance()).remove(_kTrades);
+      return;
+    }
+    trades.removeWhere((t) => t.sid == sid);
+    await _save();
   }
+
+  /// The trades of one saved strategy (all when null).
+  List<PaperTrade> of(String? sid) => sid == null ? trades : [for (final t in trades) if (t.sid == sid) t];
 
   Future<void> _save() async {
     if (!persist) return;
@@ -97,7 +109,7 @@ class LitePaper {
     await (await SharedPreferences.getInstance()).setString(_kTrades, jsonEncode([for (final t in trades) t.toJson()]));
   }
 
-  int count(String result) => trades.where((t) => t.result == result).length;
+  int count(String result, {String? sid}) => of(sid).where((t) => t.result == result).length;
 
   /// One reading of the strip: judge the trades that expired, then open one for a new signal.
   /// Returns the trades judged on this reading.
@@ -108,6 +120,7 @@ class LitePaper {
     required int? duration,
     required bool early,
     String? strategy,
+    String? sid,
   }) {
     final now = _clock();
     final judged = on ? _judge(candles, now, tf) : <PaperTrade>[];
@@ -122,7 +135,7 @@ class LitePaper {
       final cur = now.millisecondsSinceEpoch ~/ 1000 ~/ tf * tf;
       trades.add(PaperTrade(
         id: now.millisecondsSinceEpoch, side: side, signalStart: early ? cur : cur - tf, tf: tf, duration: duration,
-        early: early, strategy: strategy,
+        early: early, strategy: strategy, sid: sid,
       ));
       changed = true;
     }
@@ -182,17 +195,18 @@ class LitePaper {
   }
 
   /// wins / losses / draws / open, and the win share of the decided ones (null before the first).
-  ({int wins, int losses, int draws, int open, int unknown, double? winRate}) stats() {
-    final w = count('win'), l = count('loss');
+  ({int wins, int losses, int draws, int open, int unknown, double? winRate}) stats({String? sid}) {
+    final w = count('win', sid: sid), l = count('loss', sid: sid);
     return (
-      wins: w, losses: l, draws: count('draw'), open: count('open'), unknown: count('unknown'),
+      wins: w, losses: l, draws: count('draw', sid: sid), open: count('open', sid: sid),
+      unknown: count('unknown', sid: sid),
       winRate: w + l == 0 ? null : (w * 100 / (w + l)),
     );
   }
 
   /// "7 ✓ · 3 ✗ (70%)" for the strip.
-  String tally() {
-    final s = stats();
+  String tally({String? sid}) {
+    final s = stats(sid: sid);
     final rate = s.winRate == null ? '' : ' (${s.winRate!.round()}%)';
     return '${s.wins} ✓ · ${s.losses} ✗$rate';
   }

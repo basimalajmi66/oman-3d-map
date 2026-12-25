@@ -13,6 +13,7 @@ import '../ui/screens/signal_details.dart' show readCard;
 import '../ui/theme.dart';
 import 'active_strategy.dart';
 import 'chart_clean.dart';
+import 'lite_library.dart';
 import 'lite_controller.dart';
 
 typedef LitePick = Future<UploadFile?> Function(FileType type);
@@ -302,17 +303,34 @@ class _LiteHomeState extends State<LiteHome> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _rename(AppState app, SavedStrategy e) async {
+    final c = TextEditingController(text: e.strategy.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(app.t('lite_rename')),
+        content: TextField(key: const Key('lite_rename_field'), controller: c, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(app.t('cancel'))),
+          FilledButton(key: const Key('lite_rename_ok'), onPressed: () => Navigator.pop(ctx, c.text), child: Text(app.t('save'))),
+        ],
+      ),
+    );
+    if (name != null) await lite.rename(e.id, name);
+  }
+
   /// The virtual trades: the tally, the history and a reset.
   Widget _paperCard(AppState app) {
     final p = lite.paper;
-    final st = p.stats();
+    final sid = lite.activeId;
+    final st = p.stats(sid: sid);
     final decided = st.wins + st.losses;
     return Card(
       key: const Key('lite_paper_card'),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(app.t('lite_paper_title'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text('${app.t('lite_paper_title')} — ${lite.active?.name ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 4),
           Text(
             '${app.t('lite_paper_win')}: ${st.wins}   ${app.t('lite_paper_loss')}: ${st.losses}   '
@@ -324,10 +342,10 @@ class _LiteHomeState extends State<LiteHome> {
                 key: const Key('lite_paper_rate'), style: const TextStyle(fontWeight: FontWeight.w600)),
           Text(app.t(decided < 30 ? 'lite_paper_few' : 'lite_paper_hint'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
           Row(children: [
-            TextButton(key: const Key('lite_paper_history'), onPressed: p.trades.isEmpty ? null : () => _paperHistory(app), child: Text(app.t('lite_paper_history'))),
+            TextButton(key: const Key('lite_paper_history'), onPressed: p.of(sid).isEmpty ? null : () => _paperHistory(app), child: Text(app.t('lite_paper_history'))),
             TextButton(
               key: const Key('lite_paper_reset'),
-              onPressed: p.trades.isEmpty
+              onPressed: p.of(sid).isEmpty
                   ? null
                   : () async {
                       final ok = await showDialog<bool>(
@@ -341,7 +359,7 @@ class _LiteHomeState extends State<LiteHome> {
                         ),
                       );
                       if (ok != true) return;
-                      await p.clear();
+                      await p.clear(sid: sid);
                       if (mounted) setState(() {});
                     },
               child: Text(app.t('lite_paper_reset')),
@@ -354,7 +372,7 @@ class _LiteHomeState extends State<LiteHome> {
 
   Future<void> _paperHistory(AppState app) async {
     String two(int v) => v.toString().padLeft(2, '0');
-    final list = lite.paper.trades.reversed.take(50).toList();
+    final list = lite.paper.of(lite.activeId).reversed.take(50).toList();
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -419,11 +437,44 @@ class _LiteHomeState extends State<LiteHome> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(app.t('lite_active'), style: const TextStyle(fontSize: 12)),
-              Text(s?.name ?? app.t('lite_none'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              if (s != null)
+              Text('${app.t('lite_my_strategies')} (${lite.library.items.length} ${app.t('lite_paper_of')} ${LiteLibrary.max})',
+                  key: const Key('lite_library_count'), style: const TextStyle(fontSize: 12)),
+              if (lite.library.items.isEmpty)
+                Text(app.t('lite_none'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              for (final e in lite.library.items)
+                ListTile(
+                  key: Key('lite_saved_${e.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(e.id == lite.activeId ? Icons.check_circle : Icons.radio_button_unchecked,
+                      color: e.id == lite.activeId ? SignalColors.buy : null),
+                  title: Text(e.strategy.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: e.id == lite.activeId ? FontWeight.bold : FontWeight.normal)),
+                  onTap: e.id == lite.activeId ? null : () => lite.select(e.id),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      key: Key('lite_rename_${e.id}'),
+                      tooltip: app.t('lite_rename'),
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      onPressed: () => _rename(app, e),
+                    ),
+                    IconButton(
+                      key: Key('lite_delete_${e.id}'),
+                      tooltip: app.t('delete'),
+                      icon: const Icon(Icons.delete_outline, size: 20),
+                      onPressed: () async {
+                        if (await confirmDeleteStrategy(context, app, e.strategy.name)) await lite.remove(e.id);
+                      },
+                    ),
+                  ]),
+                ),
+              if (s != null) ...[
+                const Divider(),
                 for (final r in s.rules)
                   for (final line in r.describe(app.lang)) Text('• $line', style: const TextStyle(fontSize: 13)),
+              ],
             ]),
           ),
         ),
@@ -504,6 +555,13 @@ class StrategyReview extends StatelessWidget {
           style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
           onPressed: s.usable
               ? () async {
+                  while (lite.library.full) {
+                    // the 5 places are taken: the user deletes one first (nothing is deleted automatically)
+                    final gone = await pickStrategyToDelete(context, app, lite);
+                    if (gone == null || !context.mounted) return;
+                    await lite.remove(gone);
+                    if (!context.mounted) return;
+                  }
                   await lite.activate(s);
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.t('lite_activated'))));
@@ -511,9 +569,45 @@ class StrategyReview extends StatelessWidget {
                 }
               : null,
           icon: const Icon(Icons.check_circle_outline),
-          label: Text(app.t('lite_activate'), style: const TextStyle(fontSize: 16)),
+          label: Text(app.t('lite_save_activate'), style: const TextStyle(fontSize: 16)),
         ),
       ]),
     );
   }
 }
+
+Future<bool> confirmDeleteStrategy(BuildContext context, AppState app, String name) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        content: Text('${app.t('lite_delete_confirm')}\n«$name»'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(app.t('cancel'))),
+          FilledButton(key: const Key('lite_delete_ok'), onPressed: () => Navigator.pop(c, true), child: Text(app.t('delete'))),
+        ],
+      ),
+    ) ==
+    true;
+
+/// The 5 places are taken: which saved strategy to delete (null: cancelled).
+Future<String?> pickStrategyToDelete(BuildContext context, AppState app, LiteController lite) => showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('lite_library_full'),
+        title: Text(app.t('lite_library_full')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final e in lite.library.items)
+            ListTile(
+              key: Key('lite_full_delete_${e.id}'),
+              title: Text(e.strategy.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.delete_outline),
+              onTap: () async {
+                final ok = await confirmDeleteStrategy(c, app, e.strategy.name);
+                if (!ok || !c.mounted) return;
+                Navigator.pop(c, e.id);
+              },
+            ),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(app.t('cancel')))],
+      ),
+    );

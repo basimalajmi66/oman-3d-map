@@ -11,16 +11,23 @@ import '../state/app_state.dart';
 import 'active_strategy.dart';
 import 'lite_alert.dart';
 import 'lite_early.dart';
+import 'lite_library.dart';
 import 'lite_paper.dart';
 
 class LiteController extends ChangeNotifier {
-  LiteController(this.state, {this.active, LiteAlert? alert, LiteEarly? early, LitePaper? paper})
-      : alert = alert ?? LiteAlert(),
+  LiteController(this.state,
+      {ActiveStrategy? active, LiteLibrary? library, LiteAlert? alert, LiteEarly? early, LitePaper? paper})
+      : library = library ?? LiteLibrary.memory(active),
+        alert = alert ?? LiteAlert(),
         early = early ?? LiteEarly(on: false),
         paper = paper ?? LitePaper(on: false);
 
   final AppState state;
-  ActiveStrategy? active;
+
+  /// Up to 5 saved strategies; one is active.
+  final LiteLibrary library;
+  ActiveStrategy? get active => library.active;
+  String? get activeId => library.activeId;
 
   /// Vibration and sound when the strip shows a new signal.
   final LiteAlert alert;
@@ -33,15 +40,34 @@ class LiteController extends ChangeNotifier {
 
   String t(String k) => state.t(k);
 
-  Future<void> activate(ActiveStrategy s) async {
-    active = s;
-    await s.save();
+  /// Saves a new strategy and makes it the active one; false when the 5 places are taken (delete one first).
+  Future<bool> activate(ActiveStrategy s) async {
+    final ok = await library.add(s);
+    notifyListeners();
+    return ok;
+  }
+
+  /// Makes a saved strategy the active one.
+  Future<void> select(String id) async {
+    await library.select(id);
     notifyListeners();
   }
 
+  /// Deletes a saved strategy and its virtual trades.
+  Future<void> remove(String id) async {
+    await library.remove(id);
+    await paper.clear(sid: id);
+    notifyListeners();
+  }
+
+  Future<void> rename(String id, String name) async {
+    await library.rename(id, name);
+    notifyListeners();
+  }
+
+  /// Everything: the saved strategies and the virtual trades.
   Future<void> clear() async {
-    active = null;
-    await ActiveStrategy.clear();
+    await library.clear();
     await paper.clear();
     notifyListeners();
   }
@@ -85,9 +111,9 @@ class LiteController extends ChangeNotifier {
     if (paper.on) {
       final judged = paper.onReading(
           candles: analysis['candles'] as List? ?? const [], signal: d['signal'] as String?, tf: tf,
-          duration: trade as int?, early: isEarly, strategy: active?.name);
+          duration: trade as int?, early: isEarly, strategy: active?.name, sid: activeId);
       final lastJudged = judged.where((t) => t.result != 'unknown').lastOrNull;
-      note = '${t('lite_paper_short')}: ${paper.tally()}'
+      note = '${t('lite_paper_short')}: ${paper.tally(sid: activeId)}'
           '${lastJudged == null ? '' : ' — ${t('lite_paper_last')}: ${t('lite_paper_${lastJudged.result}')}'}';
       notifyListeners();
     }

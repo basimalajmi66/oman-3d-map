@@ -11,6 +11,7 @@ import 'package:uata_app/lite/lite_alert.dart';
 import 'package:uata_app/lite/lite_controller.dart';
 import 'package:uata_app/lite/lite_early.dart';
 import 'package:uata_app/lite/lite_home.dart';
+import 'package:uata_app/lite/lite_library.dart';
 import 'package:uata_app/lite/lite_paper.dart';
 import 'package:uata_app/state/app_state.dart';
 import 'package:uata_app/ui/overlay/overlay_app.dart';
@@ -334,11 +335,11 @@ CONDITION 3 – MACD
     final state = AppState(engine: e, window: FakeWindow(), pollInterval: null);
     await state.init();
     final alerts = <String>[];
-    final lite = LiteController(state,
+    final lite = LiteController(state, library: await LiteLibrary.load(),
         alert: LiteAlert(play: (side, {required vibrate, required sound}) async => alerts.add(side)));
     final s = ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI video', source: 'video');
     await lite.activate(s);
-    expect((await ActiveStrategy.load())!.name, 'RSI video');
+    expect((await LiteLibrary.load()).active!.name, 'RSI video');
     final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
     final out = lite.adjust({'signal': 'WAIT', 'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': '10:00:00'});
     expect(out['signal'], 'SELL');
@@ -457,17 +458,18 @@ CONDITION 3 – MACD
     final tf = state.settings['candle_timeframe_sec'] as int? ?? 30;
     final now = DateTime.fromMillisecondsSinceEpoch((1800000000 ~/ tf * tf + 2) * 1000);
     final paper = LitePaper(clock: () => now, trades: [
-      PaperTrade(id: 1, side: 'BUY', signalStart: 1700000000, tf: tf, duration: 60, early: true, strategy: 'RSI', result: 'win'),
-      PaperTrade(id: 2, side: 'SELL', signalStart: 1700000100, tf: tf, duration: 60, early: false, result: 'loss'),
+      PaperTrade(id: 1, side: 'BUY', signalStart: 1700000000, tf: tf, duration: 60, early: true, strategy: 'RSI', sid: 'legacy', result: 'win'),
+      PaperTrade(id: 2, side: 'SELL', signalStart: 1700000100, tf: tf, duration: 60, early: false, sid: 'legacy', result: 'loss'),
+      PaperTrade(id: 3, side: 'SELL', signalStart: 1700000200, tf: tf, duration: 60, early: false, sid: 'other', result: 'loss'),
     ]);
     final lite = LiteController(state,
+        active: ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text'),
         alert: LiteAlert(play: (s, {required vibrate, required sound}) async {}), early: LiteEarly(on: false), paper: paper);
-    await lite.activate(ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text'));
     final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
     final out = lite.adjust({'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': 'x'});
     expect(out['signal'], 'SELL');
-    expect(paper.trades, hasLength(3)); // the new signal became a virtual trade
-    expect(out['note'], '${tr('ar', 'lite_paper_short')}: 1 ✓ · 1 ✗ (50%)');
+    expect(paper.trades, hasLength(4)); // the new signal became a virtual trade
+    expect(out['note'], '${tr('ar', 'lite_paper_short')}: 1 ✓ · 1 ✗ (50%)'); // the active strategy's trades only
 
     await tester.pumpWidget(LiteApp(state: state, lite: lite, pick: (_) async => null));
     await tester.pumpAndSettle();
@@ -479,5 +481,71 @@ CONDITION 3 – MACD
     await tester.pumpAndSettle();
     expect(find.text(tr('ar', 'lite_paper_win')), findsWidgets);
     expect(find.text(tr('ar', 'lite_paper_open')), findsOneWidget);
+  });
+
+  testWidgets('up to 5 saved strategies: choose the active one, rename, delete; when full, delete one first',
+      (tester) async {
+    tester.view.physicalSize = const Size(900, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // the one strategy of an older version becomes the first saved one
+    await ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'Old', source: 'text').save();
+    final state = AppState(engine: FakeEngine(), window: FakeWindow(), pollInterval: null);
+    await state.init();
+    final lib = await LiteLibrary.load();
+    expect((lib.items.single.id, lib.active!.name), (LiteLibrary.legacyId, 'Old'));
+    final paper = LitePaper(trades: [
+      PaperTrade(id: 1, side: 'BUY', signalStart: 1, tf: 30, duration: 60, early: false, sid: 'legacy', result: 'win'),
+    ]);
+    final lite = LiteController(state, library: lib, paper: paper);
+    for (final n in ['A', 'B', 'C', 'D']) {
+      expect(await lite.activate(ActiveStrategy.fromText('If RSI is oversold, buy.', name: n, source: 'text')), isTrue);
+    }
+    expect(lite.active!.name, 'D');
+    expect(await lite.activate(ActiveStrategy.fromText('If RSI is oversold, buy.', name: 'E', source: 'text')), isFalse);
+    expect(lite.library.items, hasLength(5)); // nothing deleted automatically
+
+    await tester.pumpWidget(LiteApp(state: state, lite: lite, pick: (_) async => null));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('(5 ${tr('ar', 'lite_paper_of')} 5)'), findsOneWidget);
+    // choose the old one: it becomes active and its virtual trades show
+    await tester.tap(find.text('Old'));
+    await tester.pumpAndSettle();
+    expect(lite.active!.name, 'Old');
+    expect(tester.widget<Text>(find.byKey(const Key('lite_paper_counts'))).data, startsWith('${tr('ar', 'lite_paper_win')}: 1 '));
+    // rename
+    await tester.tap(find.byKey(const Key('lite_rename_legacy')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('lite_rename_field')), 'RSI 1m');
+    await tester.tap(find.byKey(const Key('lite_rename_ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('RSI 1m'), findsOneWidget);
+    expect((await LiteLibrary.load()).active!.name, 'RSI 1m'); // kept across restarts
+    // delete it: its trades go too, another one becomes active
+    await tester.tap(find.byKey(const Key('lite_delete_legacy')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lite_delete_ok')));
+    await tester.pumpAndSettle();
+    expect(lite.library.items, hasLength(4));
+    expect(paper.trades, isEmpty);
+    expect(lite.active!.name, 'A');
+
+    // full again, then a new strategy: the user is asked which one to delete first
+    await lite.activate(ActiveStrategy.fromText('If RSI is oversold, buy.', name: 'E', source: 'text'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lite_add_text')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('lite_text')), 'If RSI is overbought, sell.');
+    await tester.tap(find.byKey(const Key('lite_text_ok')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lite_activate')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('lite_library_full')), findsOneWidget);
+    await tester.tap(find.byKey(Key('lite_full_delete_${lite.library.items[1].id}'))); // B
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lite_delete_ok')));
+    await tester.pumpAndSettle();
+    expect([for (final e in lite.library.items) e.strategy.name], ['A', 'C', 'D', 'E', tr('ar', 'lite_from_text')]);
+    expect(lite.active!.name, tr('ar', 'lite_from_text'));
   });
 }
