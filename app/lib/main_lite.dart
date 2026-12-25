@@ -16,6 +16,7 @@ import 'core/window_controller.dart';
 import 'engine/local/local_host.dart';
 import 'lite/active_strategy.dart';
 import 'lite/chart_clean.dart';
+import 'lite/lite_alert.dart';
 import 'lite/lite_controller.dart';
 import 'lite/lite_home.dart';
 import 'platform/android_overlay.dart';
@@ -59,7 +60,7 @@ Future<void> main() async {
       // an older engine without the setting: the Lite adjust step replaces its signal anyway
     }
   }
-  final lite = LiteController(state, active: await ActiveStrategy.load());
+  final lite = LiteController(state, active: await ActiveStrategy.load(), alert: await LiteAlert.load());
   if (Platform.isAndroid) {
     state.live = LiveMode(
       state: state,

@@ -886,6 +886,8 @@ const Map<String, Map<String, String>> _strings = {
   'lite_wipe': {'ar': 'حذف كل البيانات', 'en': 'Delete all data'},
   'lite_wipe_confirm': {'ar': 'سيُحذف كل شيء: الاستراتيجية النشطة وسجل التحليل والصور. متابعة؟', 'en': 'Everything will be deleted: the active strategy, the analysis log and pictures. Continue?'},
   'lite_language': {'ar': 'اللغة', 'en': 'Language'},
+  'lite_alert_vibrate': {'ar': 'اهتزاز عند الإشارة', 'en': 'Vibrate on a signal'},
+  'lite_alert_sound': {'ar': 'صوت عند الإشارة', 'en': 'Sound on a signal'},
   // knowledge item types / kinds
   'it_note': {'ar': 'ملاحظة', 'en': 'Note'},
   'it_rule': {'ar': 'قاعدة', 'en': 'Rule'},

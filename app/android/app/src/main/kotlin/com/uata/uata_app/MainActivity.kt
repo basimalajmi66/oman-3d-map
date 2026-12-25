@@ -4,9 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.media.MediaMetadataRetriever
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -40,6 +47,17 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.success(out) }
                         }
                     }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // UATA Lite: vibration / sound when the strip shows a new signal (the full app never calls it)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "uata/alert").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "signal" -> {
+                    alertSignal(call.argument<String>("side") ?: "", call.argument<Boolean>("vibrate") ?: false,
+                        call.argument<Boolean>("sound") ?: false)
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }
@@ -157,5 +175,40 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc) else startService(svc)
         // the projection is created by the service a moment later
         window.decorView.postDelayed({ r?.success(ScreenCaptureService.running) }, 700)
+    }
+
+    /** Buy: one long buzz + rising beeps; sell: two short buzzes + a low tone. Silent mode keeps it quiet. */
+    private fun alertSignal(side: String, vibrate: Boolean, sound: Boolean) {
+        val buy = side == "BUY"
+        if (vibrate) {
+            try {
+                val pattern = if (buy) longArrayOf(0, 600) else longArrayOf(0, 180, 140, 180)
+                val v: Vibrator = if (Build.VERSION.SDK_INT >= 31) {
+                    (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                }
+                if (v.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        v.vibrate(pattern, -1)
+                    }
+                }
+            } catch (e: Exception) {
+                // no vibrator or no permission: the strip still shows the signal
+            }
+        }
+        if (sound) {
+            try {
+                val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
+                tone.startTone(if (buy) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_NACK, 500)
+                Handler(Looper.getMainLooper()).postDelayed({ tone.release() }, 800)
+            } catch (e: Exception) {
+                // no sound available
+            }
+        }
     }
 }

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uata_app/engine/strategy/conditions.dart' show describe;
 import 'package:uata_app/l10n/strings.dart';
 import 'package:uata_app/lite/active_strategy.dart';
+import 'package:uata_app/lite/lite_alert.dart';
 import 'package:uata_app/lite/lite_controller.dart';
 import 'package:uata_app/lite/lite_home.dart';
 import 'package:uata_app/state/app_state.dart';
@@ -330,7 +331,9 @@ CONDITION 3 – MACD
     final e = FakeEngine();
     final state = AppState(engine: e, window: FakeWindow(), pollInterval: null);
     await state.init();
-    final lite = LiteController(state);
+    final alerts = <String>[];
+    final lite = LiteController(state,
+        alert: LiteAlert(play: (side, {required vibrate, required sound}) async => alerts.add(side)));
     final s = ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI video', source: 'video');
     await lite.activate(s);
     expect((await ActiveStrategy.load())!.name, 'RSI video');
@@ -340,6 +343,8 @@ CONDITION 3 – MACD
     expect(out['strategy'], 'RSI video');
     expect(out['reason'], contains('overbought'));
     expect(out['duration_sec'], e.settings['trade_duration_min_sec']);
+    lite.adjust({'signal': 'WAIT', 'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': '10:00:05'});
+    expect(alerts, ['SELL']); // the strip's new signal alerts once, not on every reading
     await lite.clear();
     expect(lite.decide({'candles': candles(up), 'data_quality': 0.9})['reason'], tr('ar', 'lite_wait_no_strategy'));
   });
@@ -391,5 +396,23 @@ CONDITION 3 – MACD
     expect(find.byKey(const Key('overlay_account_demo')), findsNothing);
     expect(find.byKey(const Key('overlay_read')), findsOneWidget); // the chart reading line stays
     await updates.close();
+  });
+
+  testWidgets('Lite settings: vibration and sound switches for the strip signal', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(engine: FakeEngine(), window: FakeWindow(), pollInterval: null);
+    await state.init();
+    final lite = LiteController(state, alert: LiteAlert(play: (s, {required vibrate, required sound}) async {}));
+    await tester.pumpWidget(LiteApp(state: state, lite: lite, pick: (_) async => null));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lite_settings')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('ar', 'lite_alert_vibrate')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('lite_alert_sound')));
+    await tester.pumpAndSettle();
+    expect((lite.alert.vibrate, lite.alert.sound), (true, false));
+    expect((await LiteAlert.load()).sound, isFalse); // kept for the next start
   });
 }

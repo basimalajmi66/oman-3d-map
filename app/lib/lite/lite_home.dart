@@ -219,6 +219,30 @@ class _LiteHomeState extends State<LiteHome> {
               },
             ),
           ),
+          StatefulBuilder(
+            builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, children: [
+              SwitchListTile(
+                key: const Key('lite_alert_vibrate'),
+                secondary: const Icon(Icons.vibration),
+                title: Text(app.t('lite_alert_vibrate')),
+                value: lite.alert.vibrate,
+                onChanged: (v) async {
+                  await lite.alert.setVibrate(v);
+                  set(() {});
+                },
+              ),
+              SwitchListTile(
+                key: const Key('lite_alert_sound'),
+                secondary: const Icon(Icons.volume_up_outlined),
+                title: Text(app.t('lite_alert_sound')),
+                value: lite.alert.sound,
+                onChanged: (v) async {
+                  await lite.alert.setSound(v);
+                  set(() {});
+                },
+              ),
+            ]),
+          ),
           ListTile(
             key: const Key('lite_emergency'),
             leading: const Icon(Icons.power_settings_new, color: SignalColors.sell),

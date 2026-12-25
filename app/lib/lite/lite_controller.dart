@@ -9,12 +9,16 @@ import '../engine/local/local_engine_api.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'active_strategy.dart';
+import 'lite_alert.dart';
 
 class LiteController extends ChangeNotifier {
-  LiteController(this.state, {this.active});
+  LiteController(this.state, {this.active, LiteAlert? alert}) : alert = alert ?? LiteAlert();
 
   final AppState state;
   ActiveStrategy? active;
+
+  /// Vibration and sound when the strip shows a new signal.
+  final LiteAlert alert;
 
   String t(String k) => state.t(k);
 
@@ -60,6 +64,7 @@ class LiteController extends ChangeNotifier {
   /// For the floating window: the engine's summary with the active strategy's signal in place of the engine's.
   Json adjust(Json analysis, Json summary) {
     final d = decide(analysis);
+    alert.onSignal(d['signal'] as String?);
     final trade = state.settings['trade_duration_min_sec'];
     return {
       ...summary,
