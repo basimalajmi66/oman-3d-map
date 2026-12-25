@@ -20,6 +20,7 @@ import 'lite/lite_alert.dart';
 import 'lite/lite_controller.dart';
 import 'lite/lite_early.dart';
 import 'lite/lite_home.dart';
+import 'lite/lite_paper.dart';
 import 'platform/android_overlay.dart';
 import 'platform/screen_capture.dart';
 import 'state/app_state.dart';
@@ -62,7 +63,8 @@ Future<void> main() async {
     }
   }
   final lite = LiteController(state,
-      active: await ActiveStrategy.load(), alert: await LiteAlert.load(), early: await LiteEarly.load());
+      active: await ActiveStrategy.load(), alert: await LiteAlert.load(), early: await LiteEarly.load(),
+      paper: await LitePaper.load());
   if (Platform.isAndroid) {
     state.live = LiveMode(
       state: state,

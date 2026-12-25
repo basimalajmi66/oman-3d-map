@@ -222,6 +222,16 @@ class _LiteHomeState extends State<LiteHome> {
           StatefulBuilder(
             builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, children: [
               SwitchListTile(
+                key: const Key('lite_paper_switch'),
+                secondary: const Icon(Icons.science_outlined),
+                title: Text(app.t('lite_paper_setting')),
+                value: lite.paper.on,
+                onChanged: (v) async {
+                  await lite.paper.setOn(v);
+                  set(() {});
+                },
+              ),
+              SwitchListTile(
                 key: const Key('lite_early'),
                 secondary: const Icon(Icons.timer_outlined),
                 title: Text(app.t('lite_early_setting')),
@@ -292,6 +302,87 @@ class _LiteHomeState extends State<LiteHome> {
     if (mounted) setState(() {});
   }
 
+  /// The virtual trades: the tally, the history and a reset.
+  Widget _paperCard(AppState app) {
+    final p = lite.paper;
+    final st = p.stats();
+    final decided = st.wins + st.losses;
+    return Card(
+      key: const Key('lite_paper_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(app.t('lite_paper_title'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(
+            '${app.t('lite_paper_win')}: ${st.wins}   ${app.t('lite_paper_loss')}: ${st.losses}   '
+            '${app.t('lite_paper_draw')}: ${st.draws}   ${app.t('lite_paper_open')}: ${st.open}',
+            key: const Key('lite_paper_counts'),
+          ),
+          if (st.winRate != null)
+            Text('${app.t('lite_paper_rate')}: ${st.winRate!.toStringAsFixed(0)}% (${app.t('lite_paper_of')} $decided)',
+                key: const Key('lite_paper_rate'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(app.t(decided < 30 ? 'lite_paper_few' : 'lite_paper_hint'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          Row(children: [
+            TextButton(key: const Key('lite_paper_history'), onPressed: p.trades.isEmpty ? null : () => _paperHistory(app), child: Text(app.t('lite_paper_history'))),
+            TextButton(
+              key: const Key('lite_paper_reset'),
+              onPressed: p.trades.isEmpty
+                  ? null
+                  : () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          content: Text(app.t('lite_paper_reset_confirm')),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(app.t('cancel'))),
+                            FilledButton(key: const Key('lite_paper_reset_ok'), onPressed: () => Navigator.pop(c, true), child: Text(app.t('lite_paper_reset'))),
+                          ],
+                        ),
+                      );
+                      if (ok != true) return;
+                      await p.clear();
+                      if (mounted) setState(() {});
+                    },
+              child: Text(app.t('lite_paper_reset')),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _paperHistory(AppState app) async {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final list = lite.paper.trades.reversed.take(50).toList();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(app.t('lite_paper_history')),
+        content: SizedBox(
+          width: 420,
+          child: ListView(shrinkWrap: true, children: [
+            for (final t in list)
+              Builder(builder: (_) {
+                final at = DateTime.fromMillisecondsSinceEpoch(t.entryAt * 1000);
+                final color = switch (t.result) { 'win' => SignalColors.buy, 'loss' => SignalColors.sell, _ => SignalColors.wait };
+                return ListTile(
+                  dense: true,
+                  leading: Icon(t.side == 'BUY' ? Icons.arrow_upward : Icons.arrow_downward,
+                      color: t.side == 'BUY' ? SignalColors.buy : SignalColors.sell),
+                  title: Text('${two(at.hour)}:${two(at.minute)}:${two(at.second)} · ${sideLabel(app.lang, t.side)} · '
+                      '${t.duration}${app.t('seconds')}${t.early ? ' · ${app.t('lite_early')}' : ''}'),
+                  subtitle: t.strategy == null ? null : Text(t.strategy!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Text(app.t('lite_paper_${t.result}'), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+                );
+              }),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(app.t('close')))],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -336,6 +427,7 @@ class _LiteHomeState extends State<LiteHome> {
             ]),
           ),
         ),
+        if (lite.paper.on) _paperCard(app),
         big('lite_add_video', Icons.movie_outlined, app.t('lite_from_video'), () => _addStrategy('video')),
         big('lite_add_image', Icons.image_outlined, app.t('lite_from_image'), () => _addStrategy('image')),
         big('lite_add_text', Icons.edit_note, app.t('lite_from_text'), () => _addStrategy('text')),

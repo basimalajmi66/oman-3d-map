@@ -11,6 +11,7 @@ import 'package:uata_app/lite/lite_alert.dart';
 import 'package:uata_app/lite/lite_controller.dart';
 import 'package:uata_app/lite/lite_early.dart';
 import 'package:uata_app/lite/lite_home.dart';
+import 'package:uata_app/lite/lite_paper.dart';
 import 'package:uata_app/state/app_state.dart';
 import 'package:uata_app/ui/overlay/overlay_app.dart';
 
@@ -445,5 +446,38 @@ CONDITION 3 – MACD
     final mid = lite.adjust({'data_quality': 0.9, 'candles': all}, {'signal': 'WAIT', 'time': 'x'});
     expect(mid['early'], isFalse);
     expect(mid['reason'], isNot(startsWith(tr('ar', 'lite_early'))));
+  });
+
+  testWidgets('virtual trading: the strip shows the tally; the home card shows counts and the history', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(engine: FakeEngine(), window: FakeWindow(), pollInterval: null);
+    await state.init();
+    final tf = state.settings['candle_timeframe_sec'] as int? ?? 30;
+    final now = DateTime.fromMillisecondsSinceEpoch((1800000000 ~/ tf * tf + 2) * 1000);
+    final paper = LitePaper(clock: () => now, trades: [
+      PaperTrade(id: 1, side: 'BUY', signalStart: 1700000000, tf: tf, duration: 60, early: true, strategy: 'RSI', result: 'win'),
+      PaperTrade(id: 2, side: 'SELL', signalStart: 1700000100, tf: tf, duration: 60, early: false, result: 'loss'),
+    ]);
+    final lite = LiteController(state,
+        alert: LiteAlert(play: (s, {required vibrate, required sound}) async {}), early: LiteEarly(on: false), paper: paper);
+    await lite.activate(ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text'));
+    final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
+    final out = lite.adjust({'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': 'x'});
+    expect(out['signal'], 'SELL');
+    expect(paper.trades, hasLength(3)); // the new signal became a virtual trade
+    expect(out['note'], '${tr('ar', 'lite_paper_short')}: 1 ✓ · 1 ✗ (50%)');
+
+    await tester.pumpWidget(LiteApp(state: state, lite: lite, pick: (_) async => null));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('lite_paper_card')), findsOneWidget);
+    expect(find.textContaining('${tr('ar', 'lite_paper_open')}: 1'), findsOneWidget);
+    expect(find.byKey(const Key('lite_paper_rate')), findsOneWidget);
+    expect(find.text(tr('ar', 'lite_paper_few')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('lite_paper_history')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('ar', 'lite_paper_win')), findsWidgets);
+    expect(find.text(tr('ar', 'lite_paper_open')), findsOneWidget);
   });
 }

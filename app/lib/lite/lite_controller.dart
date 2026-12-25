@@ -11,11 +11,13 @@ import '../state/app_state.dart';
 import 'active_strategy.dart';
 import 'lite_alert.dart';
 import 'lite_early.dart';
+import 'lite_paper.dart';
 
 class LiteController extends ChangeNotifier {
-  LiteController(this.state, {this.active, LiteAlert? alert, LiteEarly? early})
+  LiteController(this.state, {this.active, LiteAlert? alert, LiteEarly? early, LitePaper? paper})
       : alert = alert ?? LiteAlert(),
-        early = early ?? LiteEarly(on: false);
+        early = early ?? LiteEarly(on: false),
+        paper = paper ?? LitePaper(on: false);
 
   final AppState state;
   ActiveStrategy? active;
@@ -25,6 +27,9 @@ class LiteController extends ChangeNotifier {
 
   /// The signal a few seconds before the candle closes.
   final LiteEarly early;
+
+  /// Automatic virtual trading on the strip's signals.
+  final LitePaper paper;
 
   String t(String k) => state.t(k);
 
@@ -37,6 +42,7 @@ class LiteController extends ChangeNotifier {
   Future<void> clear() async {
     active = null;
     await ActiveStrategy.clear();
+    await paper.clear();
     notifyListeners();
   }
 
@@ -75,12 +81,23 @@ class LiteController extends ChangeNotifier {
     alert.onSignal(d['signal'] as String?);
     final trade = state.settings['trade_duration_min_sec'];
     final signalled = d['signal'] != 'WAIT';
+    String? note;
+    if (paper.on) {
+      final judged = paper.onReading(
+          candles: analysis['candles'] as List? ?? const [], signal: d['signal'] as String?, tf: tf,
+          duration: trade as int?, early: isEarly, strategy: active?.name);
+      final lastJudged = judged.where((t) => t.result != 'unknown').lastOrNull;
+      note = '${t('lite_paper_short')}: ${paper.tally()}'
+          '${lastJudged == null ? '' : ' — ${t('lite_paper_last')}: ${t('lite_paper_${lastJudged.result}')}'}';
+      notifyListeners();
+    }
     return {
       ...summary,
       if (early.on) 'time': early.timeNow(), // the strip's clock runs a few seconds ahead: show the real time
       'signal': d['signal'],
       'reason': isEarly && signalled ? '${t('lite_early')} · ${d['reason']}' : d['reason'],
       'early': isEarly && signalled,
+      'note': ?note,
       'strategy': active?.name,
       'duration_sec': d['signal'] == 'WAIT' ? null : trade,
     };
