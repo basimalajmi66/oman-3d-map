@@ -638,8 +638,12 @@ class ActiveStrategy {
 
   /// BUY / SELL / null on the last closed candle of a chart reading, with the rule that gave it, or the reason
   /// there is none ('few_candles' when the picture holds too few closed candles for the indicators).
-  (String?, LiteRule?, String?) evaluate(Map reading) {
-    final closed = [for (final c in (reading['candles'] as List? ?? const [])) if ((c as Map)['status'] == 'closed') c];
+  /// `early`: the reading was taken just before the close — the forming candle counts as closed.
+  (String?, LiteRule?, String?) evaluate(Map reading, {bool early = false}) {
+    final closed = [
+      for (final c in (reading['candles'] as List? ?? const []))
+        if ((c as Map)['status'] == 'closed' || (early && c['status'] == 'possibly_forming')) c
+    ];
     if (reading['usable'] != true || closed.isEmpty) return (null, null, 'unreadable');
     final prefix = closed.every((c) => c.containsKey('close')) ? '' : 'rel_';
     List<double> col(String k) => [for (final c in closed) ((c['$prefix$k'] as num?) ?? 0).toDouble()];

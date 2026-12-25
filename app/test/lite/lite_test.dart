@@ -9,6 +9,7 @@ import 'package:uata_app/l10n/strings.dart';
 import 'package:uata_app/lite/active_strategy.dart';
 import 'package:uata_app/lite/lite_alert.dart';
 import 'package:uata_app/lite/lite_controller.dart';
+import 'package:uata_app/lite/lite_early.dart';
 import 'package:uata_app/lite/lite_home.dart';
 import 'package:uata_app/state/app_state.dart';
 import 'package:uata_app/ui/overlay/overlay_app.dart';
@@ -414,5 +415,35 @@ CONDITION 3 – MACD
     await tester.pumpAndSettle();
     expect((lite.alert.vibrate, lite.alert.sound), (true, false));
     expect((await LiteAlert.load()).sound, isFalse); // kept for the next start
+  });
+
+  test('early signal: just before the close the forming candle counts, and the strip marks the signal early',
+      () async {
+    final s = ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text');
+    final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
+    final all = candles(up);
+    final shown = [...all.take(all.length - 1), {...all.last, 'status': 'possibly_forming'}];
+    // the forming candle is left out normally, and taken as if closed when early
+    expect(s.evaluate({'usable': true, 'candles': shown}, early: true), s.evaluate({'usable': true, 'candles': all}));
+    final closedOnly = all.take(all.length - 1).toList();
+    expect(s.evaluate({'usable': true, 'candles': shown}).$1, s.evaluate({'usable': true, 'candles': closedOnly}).$1);
+
+    final e = FakeEngine();
+    final state = AppState(engine: e, window: FakeWindow(), pollInterval: null);
+    await state.init();
+    final tf = state.settings['candle_timeframe_sec'] as int? ?? 30;
+    var now = DateTime.fromMillisecondsSinceEpoch((1800000000 ~/ tf * tf + tf - 3) * 1000); // 3 s before a close
+    final lite = LiteController(state,
+        alert: LiteAlert(play: (side, {required vibrate, required sound}) async {}), early: LiteEarly(clock: () => now));
+    await lite.activate(s);
+    final out = lite.adjust({'data_quality': 0.9, 'candles': all}, {'signal': 'WAIT', 'time': 'x'});
+    expect(out['signal'], 'SELL');
+    expect(out['early'], isTrue);
+    expect(out['reason'], startsWith(tr('ar', 'lite_early')));
+    expect(out['time'], isNot('x')); // the real time, not the strip's clock running ahead
+    now = now.add(Duration(seconds: tf ~/ 2)); // mid-candle (a button press): a normal reading
+    final mid = lite.adjust({'data_quality': 0.9, 'candles': all}, {'signal': 'WAIT', 'time': 'x'});
+    expect(mid['early'], isFalse);
+    expect(mid['reason'], isNot(startsWith(tr('ar', 'lite_early'))));
   });
 }

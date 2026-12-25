@@ -18,6 +18,7 @@ import 'lite/active_strategy.dart';
 import 'lite/chart_clean.dart';
 import 'lite/lite_alert.dart';
 import 'lite/lite_controller.dart';
+import 'lite/lite_early.dart';
 import 'lite/lite_home.dart';
 import 'platform/android_overlay.dart';
 import 'platform/screen_capture.dart';
@@ -60,11 +61,13 @@ Future<void> main() async {
       // an older engine without the setting: the Lite adjust step replaces its signal anyway
     }
   }
-  final lite = LiteController(state, active: await ActiveStrategy.load(), alert: await LiteAlert.load());
+  final lite = LiteController(state,
+      active: await ActiveStrategy.load(), alert: await LiteAlert.load(), early: await LiteEarly.load());
   if (Platform.isAndroid) {
     state.live = LiveMode(
       state: state,
       screen: LiteCleanScreenSource(AndroidScreenSource()),
+      now: lite.early.stripClock, // early signal: the automatic reading 3 s before the candle closes
       crop: loadLastCrop,
       commands: _liveCommands(),
       adjust: lite.adjust,

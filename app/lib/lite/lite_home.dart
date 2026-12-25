@@ -222,6 +222,17 @@ class _LiteHomeState extends State<LiteHome> {
           StatefulBuilder(
             builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, children: [
               SwitchListTile(
+                key: const Key('lite_early'),
+                secondary: const Icon(Icons.timer_outlined),
+                title: Text(app.t('lite_early_setting')),
+                subtitle: Text(app.t('lite_early_hint')),
+                value: lite.early.on,
+                onChanged: (v) async {
+                  await lite.early.set(v);
+                  set(() {});
+                },
+              ),
+              SwitchListTile(
                 key: const Key('lite_alert_vibrate'),
                 secondary: const Icon(Icons.vibration),
                 title: Text(app.t('lite_alert_vibrate')),
