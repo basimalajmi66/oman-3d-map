@@ -109,10 +109,10 @@ class LiteController extends ChangeNotifier {
     final signalled = d['signal'] != 'WAIT';
     String? note;
     if (paper.on) {
-      final judged = paper.onReading(
+      paper.onReading(
           candles: analysis['candles'] as List? ?? const [], signal: d['signal'] as String?, tf: tf,
           duration: trade as int?, early: isEarly, strategy: active?.name, sid: activeId);
-      final lastJudged = judged.where((t) => t.result != 'unknown').lastOrNull;
+      final lastJudged = paper.lastJudged(sid: activeId); // stays shown until the next trade is judged
       note = '${t('lite_paper_short')}: ${paper.tally(sid: activeId)}'
           '${lastJudged == null ? '' : ' — ${t('lite_paper_last')}: ${t('lite_paper_${lastJudged.result}')}'}';
       notifyListeners();

@@ -469,7 +469,7 @@ CONDITION 3 – MACD
     final out = lite.adjust({'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': 'x'});
     expect(out['signal'], 'SELL');
     expect(paper.trades, hasLength(4)); // the new signal became a virtual trade
-    expect(out['note'], '${tr('ar', 'lite_paper_short')}: 1 ✓ · 1 ✗ (50%)'); // the active strategy's trades only
+    expect(out['note'], '${tr('ar', 'lite_paper_short')}: 1 ✓ · 1 ✗ · 0 = (50%)'); // the active strategy's trades only
 
     await tester.pumpWidget(LiteApp(state: state, lite: lite, pick: (_) async => null));
     await tester.pumpAndSettle();

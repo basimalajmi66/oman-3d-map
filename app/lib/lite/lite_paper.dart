@@ -1,4 +1,4 @@
-/// UATA Lite only: automatic VIRTUAL trading. Each new signal of the strip becomes a virtual trade (side,
+/// UATA Lite only: automatic VIRTUAL trading. Each candle the strip says "enter now" becomes a virtual trade (side,
 /// the trade duration from the settings); after it expires, a later reading of the same screen judges it from the
 /// candles: the close of the signal candle (where one would enter) against the close of the candle the trade
 /// expires on, both taken from ONE picture (so the chart's scale does not matter). Pocket Option is never touched.
@@ -24,6 +24,7 @@ class PaperTrade {
     this.sid,
     this.result = 'open',
     this.move,
+    this.judgedAt,
   });
 
   final int id;
@@ -35,6 +36,7 @@ class PaperTrade {
   final String? sid; // the saved strategy it belongs to
   String result; // open / win / loss / draw / unknown
   int? move; // pixels the price moved from entry to expiry (+ = up)
+  int? judgedAt; // epoch ms when it was judged
 
   int get entryAt => signalStart + tf;
 
@@ -43,7 +45,7 @@ class PaperTrade {
 
   Map<String, dynamic> toJson() => {
         'id': id, 'side': side, 'signal_start': signalStart, 'tf': tf, 'duration': duration, 'early': early,
-        'strategy': strategy, 'sid': sid, 'result': result, 'move': move,
+        'strategy': strategy, 'sid': sid, 'result': result, 'move': move, 'judged_at': judgedAt,
       };
 
   static PaperTrade fromJson(Map m) => PaperTrade(
@@ -51,6 +53,7 @@ class PaperTrade {
         duration: m['duration'] as int, early: m['early'] == true, strategy: m['strategy'] as String?,
         sid: m['sid'] as String? ?? 'legacy', // trades of older versions: the one strategy they had
         result: m['result'] as String? ?? 'open', move: m['move'] as int?,
+        judgedAt: m['judged_at'] as int?,
       );
 }
 
@@ -63,8 +66,6 @@ class LitePaper {
   final List<PaperTrade> trades;
   final DateTime Function() _clock;
   final bool persist;
-  String? _last;
-  DateTime? _seen;
 
   static const keep = 300;
 
@@ -92,7 +93,6 @@ class LitePaper {
   Future<void> clear({String? sid}) async {
     if (sid == null) {
       trades.clear();
-      _last = null;
       if (persist) await (await SharedPreferences.getInstance()).remove(_kTrades);
       return;
     }
@@ -124,20 +124,20 @@ class LitePaper {
   }) {
     final now = _clock();
     final judged = on ? _judge(candles, now, tf) : <PaperTrade>[];
-    // a new signal (starts or turns) — the same moments the alert sounds
-    if (_seen != null && now.difference(_seen!) > const Duration(minutes: 2)) _last = null;
-    _seen = now;
+    // every candle the strip says "enter now" is a trade the user takes: one trade per candle at most
+    // (a second reading of the same candle, e.g. the button, adds nothing)
     final side = (signal == 'BUY' || signal == 'SELL') ? signal : null;
-    final isNew = side != null && side != _last;
-    _last = side;
     var changed = judged.isNotEmpty;
-    if (on && isNew && duration != null && duration > 0 && tf > 0) {
+    if (on && side != null && duration != null && duration > 0 && tf > 0) {
       final cur = now.millisecondsSinceEpoch ~/ 1000 ~/ tf * tf;
-      trades.add(PaperTrade(
-        id: now.millisecondsSinceEpoch, side: side, signalStart: early ? cur : cur - tf, tf: tf, duration: duration,
-        early: early, strategy: strategy, sid: sid,
-      ));
-      changed = true;
+      final start = early ? cur : cur - tf;
+      if (!trades.any((t) => t.sid == sid && t.signalStart == start)) {
+        trades.add(PaperTrade(
+          id: now.millisecondsSinceEpoch, side: side, signalStart: start, tf: tf, duration: duration,
+          early: early, strategy: strategy, sid: sid,
+        ));
+        changed = true;
+      }
     }
     if (changed) _save();
     return judged;
@@ -185,6 +185,7 @@ class LitePaper {
         final move = (ys[a]! - ys[b]!).round(); // y grows downwards: + = the price went up
         t.move = move;
         t.result = move == 0 ? 'draw' : ((move > 0) == (t.side == 'BUY') ? 'win' : 'loss');
+        t.judgedAt = now.millisecondsSinceEpoch;
         out.add(t);
       } else if (cur > t.exitStart + t.tf * giveUpCandles) {
         t.result = 'unknown';
@@ -205,9 +206,20 @@ class LitePaper {
   }
 
   /// "7 ✓ · 3 ✗ (70%)" for the strip.
+  /// "7 ✓ · 3 ✗ · 1 = (70%)" for the strip (= draws).
   String tally({String? sid}) {
     final s = stats(sid: sid);
     final rate = s.winRate == null ? '' : ' (${s.winRate!.round()}%)';
-    return '${s.wins} ✓ · ${s.losses} ✗$rate';
+    return '${s.wins} ✓ · ${s.losses} ✗ · ${s.draws} =$rate';
+  }
+
+  /// The trade of a strategy judged last (win / loss / draw), kept until the next one is judged.
+  PaperTrade? lastJudged({String? sid}) {
+    PaperTrade? best;
+    for (final t in of(sid)) {
+      if (t.judgedAt == null || !const {'win', 'loss', 'draw'}.contains(t.result)) continue;
+      if (best == null || t.judgedAt! >= best.judgedAt!) best = t;
+    }
+    return best;
   }
 }
