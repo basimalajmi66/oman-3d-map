@@ -485,7 +485,6 @@ CONDITION 3 – MACD
     final lite = LiteController(state,
         active: ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text'),
         alert: LiteAlert(play: (s, {required vibrate, required sound}) async {}), early: LiteEarly(on: false), paper: paper);
-    final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
     final start = runStart(lite.active!, vee(), 'SELL');
     final out = lite.adjust({'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': 'x'});
     expect(out['signal'], 'SELL');
