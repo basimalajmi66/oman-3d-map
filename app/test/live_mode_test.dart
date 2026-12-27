@@ -299,4 +299,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.liveActive, isFalse);
   });
+
+  test('Lite hooks: a command Lite handles itself does not reach the engine; Lite adds its own values to the strip',
+      () async {
+    var dur = 60;
+    final l2 = LiveMode(state: state, screen: screen, crop: () async => null, hideDelay: Duration.zero, lite: true,
+        intercept: (msg) async {
+          if (msg['cmd'] != 'set_dur') return false;
+          dur = msg['value'] as int;
+          return true;
+        },
+        overlayExtra: () => {'duration_min_sec': dur});
+    state.live = l2;
+    await l2.start();
+    final before = e.settings['trade_duration_min_sec'];
+    await l2.handle({'cmd': 'set_dur', 'value': 5});
+    expect(dur, 5);
+    expect(e.settings['trade_duration_min_sec'], before); // the engine's setting is not touched
+    expect(o.pushed.last['duration_min_sec'], 5);
+    await l2.handle({'cmd': 'set_tf', 'value': 5}); // not handled by Lite: as before
+    expect(e.settings['candle_timeframe_sec'], 5);
+    l2.dispose();
+  });
 }

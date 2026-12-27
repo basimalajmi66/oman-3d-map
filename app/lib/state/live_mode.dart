@@ -24,6 +24,8 @@ class LiveMode {
     this.hideDelay = const Duration(milliseconds: 350),
     this.adjust,
     this.lite = false,
+    this.intercept,
+    this.overlayExtra,
   }) : _now = now ?? DateTime.now {
     _sub = commands?.listen(handle);
   }
@@ -40,6 +42,12 @@ class LiveMode {
 
   /// UATA Lite: the window shows no result buttons / account and always shows the chart reading.
   final bool lite;
+
+  /// UATA Lite: a command from the window that Lite handles itself (true: handled, the window is refreshed).
+  final Future<bool> Function(Map msg)? intercept;
+
+  /// UATA Lite: values of its own added to what the window shows (e.g. its trade duration).
+  final Json Function()? overlayExtra;
 
   /// "Set frame" from the floating window: the screen picture is handed over for the crop screen (main app).
   final Future<void> Function(Uint8List png)? onSetFrame;
@@ -102,6 +110,10 @@ class LiveMode {
   /// A command from the floating window: {'cmd': 'analyze' | 'auto' (with 'on') | 'stop'}.
   Future<void> handle(dynamic msg) async {
     if (msg is! Map) return;
+    if (intercept != null && await intercept!(msg)) {
+      await _push();
+      return;
+    }
     switch (msg['cmd']) {
       case 'analyze':
         await analyzeNow();
@@ -305,6 +317,7 @@ class LiveMode {
       'quick_target': quickTarget,
       'signal': 'WAIT',
       ..._last,
+      ...?overlayExtra?.call(),
     });
   }
 

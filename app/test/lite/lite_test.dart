@@ -13,6 +13,7 @@ import 'package:uata_app/lite/lite_early.dart';
 import 'package:uata_app/lite/lite_home.dart';
 import 'package:uata_app/lite/lite_library.dart';
 import 'package:uata_app/lite/lite_paper.dart';
+import 'package:uata_app/lite/lite_trade.dart';
 import 'package:uata_app/state/app_state.dart';
 import 'package:uata_app/ui/overlay/overlay_app.dart';
 
@@ -592,5 +593,53 @@ CONDITION 3 – MACD
     expect(alerts, ['SELL']); // the alert is unchanged: once, at the start
     // an uploaded picture still says whether the conditions hold now
     expect(lite.decide({'data_quality': 0.9, 'candles': all.sublist(0, n + 2)})['signal'], 'SELL');
+  });
+
+  test('short trades: Lite keeps its own duration (5 s and up); virtual trades only when they end on a candle close',
+      () async {
+    final state = AppState(engine: FakeEngine(), window: FakeWindow(), pollInterval: null);
+    await state.init();
+    await state.updateSettings({'candle_timeframe_sec': 15});
+    final s = ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text');
+    final paper = LitePaper();
+    final lite = LiteController(state, active: s, paper: paper, trade: await LiteTrade.load(fallback: 60),
+        alert: LiteAlert(play: (side, {required vibrate, required sound}) async {}), early: LiteEarly(on: false));
+    expect(lite.trade.sec, 60);
+    expect(await lite.handleCommand({'cmd': 'set_dur', 'value': 5}), isTrue);
+    expect(await lite.handleCommand({'cmd': 'set_tf', 'value': 5}), isFalse); // the candle stays the engine's
+    expect(lite.overlayExtra(), {'duration_min_sec': 5});
+    expect((await LiteTrade.load()).sec, 5); // kept across restarts
+    expect(await lite.trade.set(7), isFalse); // only the offered durations
+    final start = runStart(s, vee(), 'SELL');
+    var out = lite.adjust({'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': 'x'});
+    expect((out['signal'], out['duration_sec'], out['duration_min_sec']), ('SELL', 5, 5));
+    expect(paper.trades, isEmpty); // 5 s trade on 15 s candles cannot be judged from candles: not recorded
+    expect(out['note'], tr('ar', 'lite_paper_short_trade'));
+    await lite.trade.set(20);
+    out = lite.adjust({'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': 'x'});
+    expect(out['note'], tr('ar', 'lite_paper_off_close'));
+    expect(paper.trades, isEmpty);
+    await lite.trade.set(30);
+    out = lite.adjust({'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': 'x'});
+    expect(paper.trades.single.duration, 30);
+  });
+
+  testWidgets('the Lite strip offers short trades: − from 30 s goes to 25 s; the full app still starts at 30 s',
+      (tester) async {
+    tester.view.physicalSize = const Size(1600, 250);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final sent = <dynamic>[];
+    final updates = StreamController<dynamic>();
+    await tester.pumpWidget(OverlayApp(updates: updates.stream, onClose: () {}, send: sent.add));
+    updates.add({'live': true, 'lite': true, 'lang': 'ar', 'signal': 'WAIT', 'timeframe_sec': 15, 'duration_min_sec': 30});
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('overlay_dur_minus')));
+    updates.add({'live': true, 'lang': 'ar', 'signal': 'WAIT', 'timeframe_sec': 15, 'duration_min_sec': 30});
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('overlay_dur_minus'))); // the full app: 30 s is the shortest
+    await tester.pumpAndSettle();
+    expect(sent.where((m) => (m as Map)['cmd'] == 'set_dur'), [{'cmd': 'set_dur', 'value': 25}]);
+    await updates.close();
   });
 }

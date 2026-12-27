@@ -276,6 +276,9 @@ class _OverlayCardState extends State<OverlayCard> {
 
   static const _timeframes = [5, 10, 15, 30, 60, 120, 180, 300];
   static const _durations = [30, 60, 90, 120, 180, 300];
+  // UATA Lite keeps its own trade duration and allows short trades
+  static const _liteDurations = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 300];
+  List<int> get _durationOptions => _data['lite'] == true ? _liteDurations : _durations;
   static const _panel = Color(0xFF1F2937);
 
   Color _sideColor(String? side) => switch (side) {
@@ -524,7 +527,7 @@ class _OverlayCardState extends State<OverlayCard> {
         sep(),
         pick('overlay_tf', t('live_candle'), (_data['timeframe_sec'] as num?)?.toInt() ?? 30, _timeframes, 'set_tf'),
         gap(),
-        pick('overlay_dur', t('live_trade'), (_data['duration_min_sec'] as num?)?.toInt() ?? 60, _durations, 'set_dur'),
+        pick('overlay_dur', t('live_trade'), (_data['duration_min_sec'] as num?)?.toInt() ?? 60, _durationOptions, 'set_dur'),
         if (_data['lite'] != true) ...[sep(), seg('demo'), gap(4), seg('real')],
         sep(),
         Text(t('live_fast'), style: small),
@@ -769,7 +772,7 @@ class _OverlayCardState extends State<OverlayCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         pick('overlay_tf', t('live_candle'), tf, _timeframes, 'set_tf'),
-        pick('overlay_dur', t('live_trade'), (_data['duration_min_sec'] as num?)?.toInt() ?? 60, _durations, 'set_dur'),
+        pick('overlay_dur', t('live_trade'), (_data['duration_min_sec'] as num?)?.toInt() ?? 60, _durationOptions, 'set_dur'),
         Row(
           children: [
             for (final a in const ['demo', 'real'])

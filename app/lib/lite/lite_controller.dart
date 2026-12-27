@@ -13,11 +13,13 @@ import 'lite_alert.dart';
 import 'lite_early.dart';
 import 'lite_library.dart';
 import 'lite_paper.dart';
+import 'lite_trade.dart';
 
 class LiteController extends ChangeNotifier {
   LiteController(this.state,
-      {ActiveStrategy? active, LiteLibrary? library, LiteAlert? alert, LiteEarly? early, LitePaper? paper})
+      {ActiveStrategy? active, LiteLibrary? library, LiteAlert? alert, LiteEarly? early, LitePaper? paper, LiteTrade? trade})
       : library = library ?? LiteLibrary.memory(active),
+        trade = trade ?? LiteTrade(sec: (state.settings['trade_duration_min_sec'] as int?) ?? 60),
         alert = alert ?? LiteAlert(),
         early = early ?? LiteEarly(on: false),
         paper = paper ?? LitePaper(on: false);
@@ -37,6 +39,20 @@ class LiteController extends ChangeNotifier {
 
   /// Automatic virtual trading on the strip's signals.
   final LitePaper paper;
+
+  /// Lite's own trade duration (short trades allowed).
+  final LiteTrade trade;
+
+  /// A command of the strip Lite handles itself: the trade duration. True when handled.
+  Future<bool> handleCommand(Map msg) async {
+    if (msg['cmd'] != 'set_dur' || msg['value'] is! int) return false;
+    await trade.set(msg['value'] as int);
+    notifyListeners();
+    return true;
+  }
+
+  /// What the strip shows from Lite itself.
+  Json overlayExtra() => {'duration_min_sec': trade.sec};
 
   String t(String k) => state.t(k);
 
@@ -129,16 +145,20 @@ class LiteController extends ChangeNotifier {
     final isEarly = early.isEarlyNow(tf);
     final d = decide(analysis, early: isEarly, strip: true);
     alert.onSignal(d['signal'] as String?);
-    final trade = state.settings['trade_duration_min_sec'];
+    final dur = trade.sec;
     final signalled = d['signal'] != 'WAIT';
     String? note;
     if (paper.on) {
+      // a trade is judged from candle closes: only when it expires on a candle close (5 s trade → 5 s candles)
+      final judgeable = tf > 0 && dur % tf == 0;
       paper.onReading(
           candles: analysis['candles'] as List? ?? const [], signal: d['signal'] as String?, tf: tf,
-          duration: trade as int?, early: isEarly, strategy: active?.name, sid: activeId);
+          duration: judgeable ? dur : null, early: isEarly, strategy: active?.name, sid: activeId);
       final lastJudged = paper.lastJudged(sid: activeId); // stays shown until the next trade is judged
-      note = '${t('lite_paper_short')}: ${paper.tally(sid: activeId)}'
-          '${lastJudged == null ? '' : ' — ${t('lite_paper_last')}: ${t('lite_paper_${lastJudged.result}')}'}';
+      note = judgeable
+          ? '${t('lite_paper_short')}: ${paper.tally(sid: activeId)}'
+              '${lastJudged == null ? '' : ' — ${t('lite_paper_last')}: ${t('lite_paper_${lastJudged.result}')}'}'
+          : t(dur < tf ? 'lite_paper_short_trade' : 'lite_paper_off_close');
       notifyListeners();
     }
     return {
@@ -149,7 +169,8 @@ class LiteController extends ChangeNotifier {
       'early': isEarly && signalled,
       'note': ?note,
       'strategy': active?.name,
-      'duration_sec': d['signal'] == 'WAIT' ? null : trade,
+      'duration_sec': d['signal'] == 'WAIT' ? null : dur,
+      'duration_min_sec': dur,
     };
   }
 

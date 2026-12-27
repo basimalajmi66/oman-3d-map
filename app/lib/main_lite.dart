@@ -21,6 +21,7 @@ import 'lite/lite_early.dart';
 import 'lite/lite_home.dart';
 import 'lite/lite_library.dart';
 import 'lite/lite_paper.dart';
+import 'lite/lite_trade.dart';
 import 'platform/android_overlay.dart';
 import 'platform/screen_capture.dart';
 import 'state/app_state.dart';
@@ -64,7 +65,8 @@ Future<void> main() async {
   }
   final lite = LiteController(state,
       library: await LiteLibrary.load(), alert: await LiteAlert.load(), early: await LiteEarly.load(),
-      paper: await LitePaper.load());
+      paper: await LitePaper.load(),
+      trade: await LiteTrade.load(fallback: state.settings['trade_duration_min_sec'] as int?));
   if (Platform.isAndroid) {
     state.live = LiveMode(
       state: state,
@@ -73,6 +75,8 @@ Future<void> main() async {
       crop: loadLastCrop,
       commands: _liveCommands(),
       adjust: lite.adjust,
+      intercept: lite.handleCommand, // Lite keeps its own trade duration (short trades allowed)
+      overlayExtra: lite.overlayExtra,
       lite: true,
       onSetFrame: (png) async {
         FlutterForegroundTask.launchApp();

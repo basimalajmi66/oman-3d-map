@@ -896,6 +896,8 @@ const Map<String, Map<String, String>> _strings = {
   'lite_delete_confirm': {'ar': 'حذف هذه الاستراتيجية وصفقاتها الافتراضية؟', 'en': 'Delete this strategy and its virtual trades?'},
   'lite_library_full': {'ar': 'الأماكن الخمسة ممتلئة — احذف استراتيجية أولاً', 'en': 'All 5 places are taken — delete a strategy first'},
   'lite_paper_setting': {'ar': 'تداول آلي افتراضي (لا يلمس المنصة)', 'en': 'Automatic virtual trading (never touches the platform)'},
+  'lite_paper_short_trade': {'ar': 'افتراضي: مدة الصفقة أقصر من الشمعة — اختر شمعة أقصر للحكم', 'en': 'Virtual: the trade is shorter than the candle — pick a shorter candle to judge it'},
+  'lite_paper_off_close': {'ar': 'افتراضي: الصفقة لا تنتهي عند إغلاق شمعة — اختر شمعة تقسم مدة الصفقة', 'en': 'Virtual: the trade does not end on a candle close — pick a candle that divides the trade'},
   'lite_paper_title': {'ar': 'التداول الافتراضي', 'en': 'Virtual trading'},
   'lite_paper_short': {'ar': 'افتراضي', 'en': 'Virtual'},
   'lite_paper_last': {'ar': 'آخر صفقة', 'en': 'last trade'},
