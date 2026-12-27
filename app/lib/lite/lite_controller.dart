@@ -89,21 +89,45 @@ class LiteController extends ChangeNotifier {
   }
 
   /// The active strategy's answer on one analysis: {signal, rule, reason}.
-  Json decide(Json analysis, {bool early = false}) {
+  /// A signal is given on the first [signalCandles] candles the conditions hold, not on the later ones of the
+  /// same run (entering again and again on one run raised the losses — the user's choice: first and second only).
+  static const signalCandles = 2;
+
+  /// `strip`: a reading of the strip — the same signal on more than [signalCandles] candles in a row waits.
+  Json decide(Json analysis, {bool early = false, bool strip = false}) {
     final s = active;
     if (s == null || !s.usable) return {'signal': 'WAIT', 'reason': t('lite_wait_no_strategy')};
     final reading = {'usable': analysis['data_quality'] != null && (analysis['candles'] as List? ?? const []).isNotEmpty,
       'candles': analysis['candles']};
     final (side, rule, why) = s.evaluate(reading, early: early);
     if (side == null) return {'signal': 'WAIT', 'reason': t('lite_wait_$why')};
+    if (strip && _runLength(s, reading, side, early) > signalCandles) {
+      return {'signal': 'WAIT', 'reason': t('lite_wait_continuing')};
+    }
     return {'signal': side, 'rule': rule!.text, 'reason': '${t('lite_signal_from')}: ${rule.text}'};
+  }
+
+  /// On how many candles in a row (ending with the signal candle) the strategy gives `side` — checked on the
+  /// earlier candles of the same picture, so it needs no memory (stopping / starting the strip changes nothing).
+  int _runLength(ActiveStrategy s, Map reading, String side, bool early) {
+    final shown = [
+      for (final c in (reading['candles'] as List? ?? const []))
+        if ((c as Map)['status'] == 'closed' || (early && c['status'] == 'possibly_forming')) {...c, 'status': 'closed'}
+    ];
+    var n = 1;
+    while (n <= signalCandles && shown.length > n) {
+      final (before, _, _) = s.evaluate({'usable': true, 'candles': shown.sublist(0, shown.length - n)});
+      if (before != side) break;
+      n++;
+    }
+    return n;
   }
 
   /// For the floating window: the engine's summary with the active strategy's signal in place of the engine's.
   Json adjust(Json analysis, Json summary) {
     final tf = state.settings['candle_timeframe_sec'] as int? ?? 30;
     final isEarly = early.isEarlyNow(tf);
-    final d = decide(analysis, early: isEarly);
+    final d = decide(analysis, early: isEarly, strip: true);
     alert.onSignal(d['signal'] as String?);
     final trade = state.settings['trade_duration_min_sec'];
     final signalled = d['signal'] != 'WAIT';

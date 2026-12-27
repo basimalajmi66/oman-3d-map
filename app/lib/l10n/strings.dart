@@ -877,6 +877,7 @@ const Map<String, Map<String, String>> _strings = {
   'lite_text_hint': {'ar': 'مثال: إذا كان RSI في التشبع البيعي عند الدعم فاشترِ لمدة دقيقة', 'en': 'e.g. When RSI is oversold at support, buy for 1 minute'},
   'lite_read': {'ar': 'استخراج القواعد', 'en': 'Read the rules'},
   'lite_signal_from': {'ar': 'القاعدة', 'en': 'Rule'},
+  'lite_wait_continuing': {'ar': 'الإشارة نفسها مستمرة — الدخول كان في أول شمعتين', 'en': 'The same signal continues — the entry was on the first two candles'},
   'lite_wait_conditions_not_met': {'ar': 'شروط استراتيجيتك غير متحققة على آخر شمعة مكتملة', 'en': "Your strategy's conditions are not met on the last closed candle"},
   'lite_wait_few_candles': {'ar': 'الشموع في الإطار قليلة (يلزم 50 شمعة مكتملة على الأقل) — كبّر الإطار أو صغّر الشارت', 'en': 'Too few candles in the frame (50+ closed needed) — widen the frame or zoom the chart out'},
   'lite_wait_rules_disagree': {'ar': 'قاعدتان من استراتيجيتك متعارضتان (شراء وبيع)', 'en': 'Two of your rules disagree (buy and sell)'},

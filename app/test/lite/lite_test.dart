@@ -24,6 +24,22 @@ List<Map<String, dynamic>> candles(List<Map<String, double>> s) => [
       for (final c in s) {'status': 'closed', 'rel_open': c['open'], 'rel_high': c['high'], 'rel_low': c['low'], 'rel_close': c['close']},
     ];
 
+/// A fall, then a steady rise: RSI becomes overbought somewhere in the rise (a SELL run starts there).
+List<Map<String, dynamic>> vee() {
+  final down = series(5, n: 90, drift: -0.002, vol: 0.0004);
+  return candles([...down, ...series(6, n: 90, drift: 0.002, vol: 0.0004, start: down.last['close']!)]);
+}
+
+/// The candles up to the first one on which the strategy gives `side` after not giving it (the start of a run).
+List<Map<String, dynamic>> runStart(ActiveStrategy s, List<Map<String, dynamic>> all, String side) {
+  for (var n = 60; n <= all.length; n++) {
+    final now = s.evaluate({'usable': true, 'candles': all.sublist(0, n)}).$1;
+    final before = s.evaluate({'usable': true, 'candles': all.sublist(0, n - 1)}).$1;
+    if (now == side && before != side) return all.sublist(0, n);
+  }
+  throw StateError('no start of a $side run');
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -341,12 +357,13 @@ CONDITION 3 – MACD
     await lite.activate(s);
     expect((await LiteLibrary.load()).active!.name, 'RSI video');
     final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
-    final out = lite.adjust({'signal': 'WAIT', 'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': '10:00:00'});
+    final start = runStart(s, vee(), 'SELL');
+    final out = lite.adjust({'signal': 'WAIT', 'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': '10:00:00'});
     expect(out['signal'], 'SELL');
     expect(out['strategy'], 'RSI video');
     expect(out['reason'], contains('overbought'));
     expect(out['duration_sec'], e.settings['trade_duration_min_sec']);
-    lite.adjust({'signal': 'WAIT', 'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': '10:00:05'});
+    lite.adjust({'signal': 'WAIT', 'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': '10:00:05'});
     expect(alerts, ['SELL']); // the strip's new signal alerts once, not on every reading
     await lite.clear();
     expect(lite.decide({'candles': candles(up), 'data_quality': 0.9})['reason'], tr('ar', 'lite_wait_no_strategy'));
@@ -438,13 +455,16 @@ CONDITION 3 – MACD
     final lite = LiteController(state,
         alert: LiteAlert(play: (side, {required vibrate, required sound}) async {}), early: LiteEarly(clock: () => now));
     await lite.activate(s);
-    final out = lite.adjust({'data_quality': 0.9, 'candles': all}, {'signal': 'WAIT', 'time': 'x'});
+    final start = runStart(s, vee(), 'SELL'); // early: the last candle (the forming one) starts the run
+    final startShown = [...start.take(start.length - 1), {...start.last, 'status': 'possibly_forming'}];
+    final out = lite.adjust({'data_quality': 0.9, 'candles': startShown}, {'signal': 'WAIT', 'time': 'x'});
     expect(out['signal'], 'SELL');
     expect(out['early'], isTrue);
     expect(out['reason'], startsWith(tr('ar', 'lite_early')));
     expect(out['time'], isNot('x')); // the real time, not the strip's clock running ahead
     now = now.add(Duration(seconds: tf ~/ 2)); // mid-candle (a button press): a normal reading
-    final mid = lite.adjust({'data_quality': 0.9, 'candles': all}, {'signal': 'WAIT', 'time': 'x'});
+    final mid = lite.adjust({'data_quality': 0.9, 'candles': [...start, {...start.last, 'status': 'possibly_forming'}]},
+        {'signal': 'WAIT', 'time': 'x'});
     expect(mid['early'], isFalse);
     expect(mid['reason'], isNot(startsWith(tr('ar', 'lite_early'))));
   });
@@ -466,7 +486,8 @@ CONDITION 3 – MACD
         active: ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text'),
         alert: LiteAlert(play: (s, {required vibrate, required sound}) async {}), early: LiteEarly(on: false), paper: paper);
     final up = series(5, n: 120, drift: 0.002, vol: 0.0004);
-    final out = lite.adjust({'data_quality': 0.9, 'candles': candles(up)}, {'signal': 'WAIT', 'time': 'x'});
+    final start = runStart(lite.active!, vee(), 'SELL');
+    final out = lite.adjust({'data_quality': 0.9, 'candles': start}, {'signal': 'WAIT', 'time': 'x'});
     expect(out['signal'], 'SELL');
     expect(paper.trades, hasLength(4)); // the new signal became a virtual trade
     expect(out['note'], '${tr('ar', 'lite_paper_short')}: 1 ✓ · 1 ✗ · 0 = (50%)'); // the active strategy's trades only
@@ -547,5 +568,30 @@ CONDITION 3 – MACD
     await tester.pumpAndSettle();
     expect([for (final e in lite.library.items) e.strategy.name], ['A', 'C', 'D', 'E', tr('ar', 'lite_from_text')]);
     expect(lite.active!.name, tr('ar', 'lite_from_text'));
+  });
+
+  test('the strip gives the signal on the first two candles of a run only; the third and later wait', () async {
+    final state = AppState(engine: FakeEngine(), window: FakeWindow(), pollInterval: null);
+    await state.init();
+    final s = ActiveStrategy.fromText('If RSI is overbought, sell.', name: 'RSI', source: 'text');
+    final alerts = <String>[];
+    final lite = LiteController(state, active: s,
+        alert: LiteAlert(play: (side, {required vibrate, required sound}) async => alerts.add(side)),
+        early: LiteEarly(on: false));
+    final all = vee();
+    final start = runStart(s, all, 'SELL');
+    final n = start.length;
+    // the run must last at least 3 candles in this series for the test to mean something
+    for (var k = 0; k < 3; k++) {
+      expect(s.evaluate({'usable': true, 'candles': all.sublist(0, n + k)}).$1, 'SELL');
+    }
+    String strip(int k) =>
+        lite.adjust({'data_quality': 0.9, 'candles': all.sublist(0, n + k)}, {'signal': 'WAIT', 'time': 'x'})['signal'] as String;
+    expect([strip(0), strip(1), strip(2)], ['SELL', 'SELL', 'WAIT']);
+    final third = lite.adjust({'data_quality': 0.9, 'candles': all.sublist(0, n + 2)}, {'signal': 'WAIT', 'time': 'x'});
+    expect(third['reason'], tr('ar', 'lite_wait_continuing'));
+    expect(alerts, ['SELL']); // the alert is unchanged: once, at the start
+    // an uploaded picture still says whether the conditions hold now
+    expect(lite.decide({'data_quality': 0.9, 'candles': all.sublist(0, n + 2)})['signal'], 'SELL');
   });
 }
